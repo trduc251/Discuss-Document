@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Discuss — Thảo luận nội bộ (Bản chạy thử v2)</title>
+  <style>
+    :root {
+      --bg: #f4f6f9; --sidebar: #1e293b; --sidebar-hover: #334155; --sidebar-active: #2563eb;
+      --panel: #ffffff; --border: #e2e8f0; --text: #0f172a; --muted: #64748b;
+      --primary: #2563eb; --primary-hover: #1d4ed8; --danger: #dc2626; --warning: #d97706;
+      --success: #16a34a; --highlight: #fef08a;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: var(--bg); color: var(--text); height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+    .topbar {
+      height: 54px; background: #0f172a; color: #fff; display: flex; align-items: center;
+      justify-content: space-between; padding: 0 16px; gap: 12px; border-bottom: 1px solid #334155;
+    }
+    .brand { font-weight: 700; font-size: 16px; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+    .brand span { background: var(--primary); font-size: 11px; padding: 2px 7px; border-radius: 99px; }
+    .search-box { flex: 1; max-width: 400px; position: relative; }
+    .search-box input {
+      width: 100%; padding: 7px 12px; border-radius: 6px; border: 1px solid #334155;
+      background: #1e293b; color: #fff; font-size: 13px;
+    }
+    .search-results {
+      position: absolute; top: 38px; left: 0; right: 0; background: #fff; color: var(--text);
+      border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 10px 25px rgba(0,0,0,0.15);
+      max-height: 280px; overflow-y: auto; z-index: 50; display: none;
+    }
+    .search-item { padding: 10px 12px; border-bottom: 1px solid var(--border); cursor: pointer; font-size: 13px; }
+    .search-item:hover { background: #f8fafc; }
+    .topbar-right { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
+    .topbar-right select {
+      padding: 6px 10px; border-radius: 6px; border: 1px solid #475569; background: #1e293b; color: #fff; font-size: 13px;
+    }
+    .top-btn {
+      position: relative; background: #1e293b; color: #fff; border: 1px solid #475569;
+      padding: 6px 10px; border-radius: 6px; cursor: pointer; font-size: 12px; white-space: nowrap;
+    }
+    .top-btn:hover { background: #334155; }
+    .notif-badge {
+      position: absolute; top: -5px; right: -5px; background: var(--danger); color: #fff;
+      font-size: 10px; padding: 1px 5px; border-radius: 99px; display: none;
+    }
+    .layout { flex: 1; display: grid; grid-template-columns: 255px 1fr 375px; overflow: hidden; }
+    .sidebar { background: var(--sidebar); color: #e2e8f0; display: flex; flex-direction: column; overflow-y: auto; padding: 14px 10px; }
+    .sidebar-header { display: flex; justify-content: space-between; align-items: center; padding: 0 8px 10px; font-size: 11px; text-transform: uppercase; color: #94a3b8; letter-spacing: 0.5px; }
+    .btn-sm { background: var(--primary); color: #fff; border: none; padding: 5px 10px; border-radius: 5px; cursor: pointer; font-size: 12px; }
+    .btn-sm:hover { background: var(--primary-hover); }
+    .btn-outline { background: #fff; color: var(--text); border: 1px solid var(--border); padding: 5px 10px; border-radius: 6px; cursor: pointer; font-size: 12px; }
+    .btn-outline:hover { background: #f1f5f9; }
+    .btn-danger { background: var(--danger); color: #fff; border: none; padding: 5px 10px; border-radius: 6px; cursor: pointer; font-size: 12px; }
+    .btn-warning { background: var(--warning); color: #fff; border: none; padding: 5px 10px; border-radius: 6px; cursor: pointer; font-size: 12px; }
+    .channel-item {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 8px 10px; border-radius: 6px; cursor: pointer; font-size: 13px; margin-bottom: 4px;
+    }
+    .channel-item:hover { background: var(--sidebar-hover); }
+    .channel-item.active { background: var(--sidebar-active); color: #fff; font-weight: 600; }
+    .channel-tag { font-size: 10px; padding: 2px 6px; border-radius: 4px; background: rgba(255,255,255,0.16); }
+    .sidebar-section { margin-top: 16px; padding-top: 12px; border-top: 1px solid #334155; }
+    .direct-url-box { padding: 8px; background: #0f172a; border-radius: 6px; font-size: 12px; margin-top: 8px; }
+    .direct-url-box p { color: #94a3b8; margin-bottom: 6px; line-height: 1.35; }
+    .chat-main { display: flex; flex-direction: column; background: var(--panel); border-right: 1px solid var(--border); overflow: hidden; }
+    .chat-header {
+      padding: 12px 16px; border-bottom: 1px solid var(--border); display: flex;
+      justify-content: space-between; align-items: center; gap: 10px; background: #fff;
+    }
+    .chat-title h2 { font-size: 16px; display: flex; align-items: center; gap: 8px; }
+    .chat-title small { color: var(--muted); font-size: 12px; }
+    .messages { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; background: #f8fafc; }
+    .msg-card { background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; transition: background 0.4s; }
+    .msg-card.highlight { background: var(--highlight); border-color: #eab308; }
+    .msg-card.deleted { opacity: 0.6; background: #f1f5f9; border-style: dashed; }
+    .msg-meta { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; font-size: 12px; }
+    .msg-author { font-weight: 700; color: var(--text); }
+    .msg-id { font-family: monospace; background: #e2e8f0; color: #334155; padding: 1px 6px; border-radius: 4px; font-size: 11px; }
+    .msg-reply-ref {
+      font-size: 12px; color: var(--muted); background: #f1f5f9; border-left: 3px solid var(--primary);
+      padding: 4px 8px; border-radius: 4px; margin-bottom: 6px; cursor: pointer;
+    }
+    .msg-body { font-size: 14px; line-height: 1.45; white-space: pre-wrap; }
+    .mention { color: var(--primary); font-weight: 600; background: #dbeafe; padding: 0 4px; border-radius: 4px; }
+    .msg-file {
+      margin-top: 8px; padding: 8px 10px; background: #f8fafc; border: 1px dashed #94a3b8;
+      border-radius: 6px; display: flex; justify-content: space-between; align-items: center; font-size: 13px; gap: 8px;
+    }
+    .msg-footer { margin-top: 8px; display: flex; gap: 14px; font-size: 12px; }
+    .msg-footer button { background: none; border: none; color: var(--primary); cursor: pointer; font-size: 12px; }
+    .msg-footer button.del-btn { color: var(--danger); }
+    .msg-footer button:hover { text-decoration: underline; }
+    .composer { padding: 12px 16px; border-top: 1px solid var(--border); background: #fff; }
+    .reply-banner {
+      display: none; justify-content: space-between; align-items: center;
+      background: #eff6ff; padding: 6px 10px; border-radius: 6px; margin-bottom: 8px; font-size: 12px;
+    }
+    .composer-row { display: flex; gap: 8px; align-items: flex-end; }
+    .composer textarea { flex: 1; resize: none; height: 46px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; }
+    .composer-tools { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; font-size: 12px; color: var(--muted); flex-wrap: wrap; gap: 8px; }
+    .archived-banner {
+      display: none; background: #fef2f2; color: var(--danger); border: 1px solid #fecaca;
+      padding: 10px; border-radius: 8px; font-size: 13px; text-align: center; margin-bottom: 8px;
+    }
+    .denied-screen { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; text-align: center; color: var(--danger); }
+    .ai-panel { background: var(--panel); display: flex; flex-direction: column; overflow: hidden; }
+    .tabs { display: flex; border-bottom: 1px solid var(--border); }
+    .tab-btn {
+      flex: 1; padding: 12px 8px; border: none; background: #f8fafc; cursor: pointer;
+      font-size: 13px; font-weight: 600; color: var(--muted); border-bottom: 2px solid transparent;
+    }
+    .tab-btn.active { background: #fff; color: var(--primary); border-bottom-color: var(--primary); }
+    .tab-content { flex: 1; overflow-y: auto; padding: 14px; display: none; }
+    .tab-content.active { display: block; }
+    .ai-card { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; background: #f8fafc; font-size: 13px; }
+    .ai-card h4 { font-size: 13px; margin-bottom: 6px; color: var(--text); }
+    .cite-link {
+      display: inline-block; font-family: monospace; font-size: 11px; background: #dbeafe;
+      color: var(--primary); padding: 1px 6px; border-radius: 4px; cursor: pointer; margin-left: 4px;
+    }
+    .cite-link:hover { background: var(--primary); color: #fff; }
+    .status-pill { font-size: 11px; padding: 2px 7px; border-radius: 99px; font-weight: 600; }
+    .st-open { background: #dcfce7; color: #166534; }
+    .st-updated { background: #fef3c7; color: #92400e; }
+    .st-cancelled { background: #fee2e2; color: #991b1b; }
+    .member-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13px; gap: 6px; }
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(15,23,42,0.5); display: none; align-items: center; justify-content: center; z-index: 100; }
+    .modal { background: #fff; border-radius: 10px; width: 440px; max-width: 92vw; padding: 18px; }
+    .modal h3 { font-size: 16px; margin-bottom: 10px; }
+    .form-group { margin-bottom: 12px; }
+    .form-group label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+    .form-group input[type="text"], .form-group select { width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 13px; }
+    .chk-list { border: 1px solid var(--border); border-radius: 6px; padding: 8px; max-height: 120px; overflow-y: auto; }
+    .chk-item { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-bottom: 5px; }
+    .toast {
+      position: fixed; bottom: 18px; right: 18px; background: #0f172a; color: #fff;
+      padding: 10px 14px; border-radius: 8px; font-size: 13px; box-shadow: 0 8px 20px rgba(0,0,0,0.2);
+      display: none; z-index: 200; max-width: 390px;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">Discuss <span>Bản thử v2</span></div>
+    <div class="search-box">
+      <input id="searchInput" type="text" placeholder="Tra cứu lịch sử theo quyền (DSC-MF-05)..." />
+      <div id="searchResults" class="search-results"></div>
+    </div>
+    <div class="topbar-right">
+      <button class="top-btn" id="openGuideBtn">? Hiểu nhanh</button>
+      <select id="userSwitcher"></select>
+      <button class="top-btn" id="notifBtn">Thông báo <span class="notif-badge" id="notifBadge">0</span></button>
+      <button class="top-btn" id="resetBtn" title="Khôi phục dữ liệu mẫu ban đầu">↺ Reset</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <span>Kênh thảo luận</span>
+        <button class="btn-sm" id="openCreateChannel">+ Tạo kênh</button>
+      </div>
+      <div id="channelList"></div>
+
+      <div class="sidebar-section">
+        <div class="sidebar-header"><span>Kiểm thử nhanh (Demo)</span></div>
+        <div class="direct-url-box">
+          <p>Mở thẳng URL kênh riêng (DSC-MF-01):</p>
+          <button class="btn-sm" style="width:100%;" id="testDirectLink">Mở /channels/ke-hoach-sprint</button>
+        </div>
+        <div class="direct-url-box">
+          <p>Thử liên kết tệp cũ sau thu hồi (DSC-MF-03):</p>
+          <button class="btn-sm" style="width:100%; background:#475569;" id="testOldFileLink">Thử tải file_thiet_ke_v1.pdf</button>
+        </div>
+      </div>
+    </aside>
+
+    <main class="chat-main" id="chatMain"></main>
+
+    <aside class="ai-panel">
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="summary">AI Tóm tắt</button>
+        <button class="tab-btn" data-tab="tasks">AI Công việc</button>
+        <button class="tab-btn" data-tab="members">Thành viên</button>
+      </div>
+      <div id="tab-summary" class="tab-content active"></div>
+      <div id="tab-tasks" class="tab-content"></div>
+      <div id="tab-members" class="tab-content"></div>
+    </aside>
+  </div>
+
+  
+  <div class="modal-backdrop" id="channelModal">
+    <div class="modal">
+      <h3>Tạo kênh thảo luận mới</h3>
+      <div class="form-group">
+        <label>Tên kênh</label>
+        <input id="newChannelName" type="text" placeholder="Ví dụ: nhom-backend" />
+      </div>
+      <div class="form-group">
+        <label>Loại kênh</label>
+        <select id="newChannelType">
+          <option value="private">Kênh riêng tư (Chỉ thành viên được thêm)</option>
+          <option value="public">Kênh công khai</option>
+        </select>
+      </div>
+      <div class="form-group" id="memberPickerWrap">
+        <label>Chọn sẵn thành viên thêm vào kênh (người tạo tự làm chủ kênh)</label>
+        <div class="chk-list" id="newChannelMembers"></div>
+      </div>
+      <div style="display:flex; justify-content:flex-end; gap:8px;">
+        <button class="btn-outline" id="closeChannelModal">Hủy</button>
+        <button class="btn-sm" id="saveChannelBtn">Tạo kênh</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="notifModal">
+    <div class="modal">
+      <h3>Thông báo (DSC-MF-04)</h3>
+      <div id="notifList" style="max-height:300px; overflow-y:auto; margin-bottom:12px;"></div>
+      <div style="display:flex; justify-content:flex-end;">
+        <button class="btn-outline" id="closeNotifModal">Đóng</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="guideModal">
+    <div class="modal">
+      <h3>Hiểu nhanh bản chạy thử Discuss</h3>
+      <div style="font-size:13px; line-height:1.55; color:#334155; margin-bottom:12px;">
+        <p style="margin-bottom:8px;">Đây là bản mô phỏng giao diện để cả nhóm bấm thử <b>7 luồng bắt buộc</b> trước khi nối Laravel + MySQL + Python thật:</p>
+        <p>• <b>v2 đã sửa:</b> (1) Chọn thành viên ngay khi tạo kênh + chủ kênh tự có quyền quản lý; (2) Thêm tài khoản thử mới; (3) AI tách câu nên <code>MSG-104</code> không bị xếp nhầm mục; (4) Lưu vào trình duyệt (F5 không mất); (5) Thử xóa mềm tin nhắn.</p>
+        <p style="margin-top:8px;">Thử nhanh: đổi tài khoản sang <b>Người ngoài</b> -> bấm <b>Mở /channels/ke-hoach-sprint</b> (bị chặn 403) và bấm <b>Thông báo</b> (ẩn nội dung).</p>
+      </div>
+      <div style="display:flex; justify-content:flex-end;">
+        <button class="btn-sm" id="closeGuideModal">Đã hiểu</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const STORAGE_KEY = 'discuss_prototype_v2_state';
+
+    function makeDefaultState() {
+      return {
+        currentUser: 'tv1',
+        activeChannelId: 'ke-hoach-sprint',
+        replyToId: null,
+        lastClientReq: null,
+        processedReqIds: [],
+        msgSeq: 105,
+        users: {
+          tv1: { id: 'tv1', name: 'TV1 (Quản trị)', short: 'TV1' },
+          huy: { id: 'huy', name: 'Huy (TV2)', short: 'Huy' },
+          outsider: { id: 'outsider', name: 'Người ngoài', short: 'Khách' }
+        },
+        channels: [
+          { id: 'thong-bao-chung', name: 'thong-bao-chung', isPrivate: false, archived: false, ownerId: 'tv1', members: ['tv1', 'huy', 'outsider'] },
+          { id: 'ke-hoach-sprint', name: 'ke-hoach-sprint', isPrivate: true, archived: false, ownerId: 'tv1', members: ['tv1', 'huy'] }
+        ],
+        files: {
+          'FILE-01': { id: 'FILE-01', name: 'file_thiet_ke_v1.pdf', channelId: 'ke-hoach-sprint', revokedUsers: [] }
+        },
+        messages: [
+          { id: 'MSG-101', channelId: 'thong-bao-chung', authorId: 'tv1', text: 'Chào cả nhóm, đây là kênh công khai để thông báo lịch nộp bài và hướng dẫn chạy dự án Discuss.', time: '09:00', replyTo: null, fileId: null, isDeleted: false },
+          { id: 'MSG-102', channelId: 'ke-hoach-sprint', authorId: 'tv1', text: '@Huy giao Huy hoàn thành giao diện vào thứ Sáu nhé. Mình đính kèm bản phác thảo bên dưới.', time: '09:15', replyTo: null, fileId: 'FILE-01', isDeleted: false },
+          { id: 'MSG-103', channelId: 'ke-hoach-sprint', authorId: 'huy', text: 'Mình đã nhận tệp. Tuy nhiên phần lọc thông báo theo quyền mình nghĩ nên ẩn hẳn tiêu đề, nhưng TV3 lại muốn giữ chữ "Tin mới" — chỗ này cả nhóm chưa thống nhất.', time: '09:20', replyTo: 'MSG-102', fileId: null, isDeleted: false },
+          { id: 'MSG-104', channelId: 'ke-hoach-sprint', authorId: 'tv1', text: 'Ok, tạm ghi nhận điểm chưa chốt đó. À, đổi hạn hoàn thành giao diện của @Huy sang thứ Hai tuần sau cho kịp kiểm thử nhé.', time: '09:32', replyTo: 'MSG-102', fileId: null, isDeleted: false },
+          { id: 'MSG-105', channelId: 'ke-hoach-sprint', authorId: 'tv1', text: 'Giao TV1 rà soát phân quyền vào thứ Bảy. Tiện thể hủy việc viết trang giới thiệu phụ vì không nằm trong phạm vi.', time: '09:40', replyTo: null, fileId: null, isDeleted: false }
+        ],
+        notifications: [
+          { id: 'N-1', targetUser: 'huy', channelId: 'ke-hoach-sprint', msgId: 'MSG-102', time: '09:15' },
+          { id: 'N-2', targetUser: 'outsider', channelId: 'ke-hoach-sprint', msgId: 'MSG-104', time: '09:32' }
+        ]
+      };
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {}
+      return makeDefaultState();
+    }
+
+    let state = loadState();
+    function saveState() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+    }
+
+    function esc(str) {
+      return String(str ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+
+    function formatMentionsSafe(text) {
+      return esc(text).replace(/(@[A-Za-z0-9_À-ỹ]+)/g, '<span class="mention">$1</span>');
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.style.display = 'block';
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.style.display = 'none', 3600);
+    }
+
+    function canAccessChannel(userId, channel) {
+      if (!channel) return false;
+      if (!channel.isPrivate) return true;
+      return channel.members.includes(userId);
+    }
+
+    function canManageChannel(userId, channel) {
+      return channel && (channel.ownerId === userId || userId === 'tv1');
+    }
+
+    function jumpToMessage(msgId) {
+      const el = document.getElementById('msg-' + msgId);
+      if (!el) return showToast('Không tìm thấy tin nguồn ' + msgId + ' trong kênh hiện tại.');
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el.classList.add('highlight');
+      setTimeout(() => el.classList.remove('highlight'), 1800);
+    }
+
+    function downloadFile(fileId) {
+      const file = state.files[fileId];
+      if (!file) return;
+      const channel = state.channels.find(c => c.id === file.channelId);
+      const hasAccess = canAccessChannel(state.currentUser, channel);
+      const isRevoked = file.revokedUsers.includes(state.currentUser);
+      if (!hasAccess || isRevoked) {
+        return showToast(`403 Forbidden: Tài khoản ${state.users[state.currentUser].short} không còn quyền tải tệp ${file.name}!`);
+      }
+      const blob = new Blob([`Nội dung tệp mẫu: ${file.name}\nKênh: #${channel.name}\nTải bởi: ${state.users[state.currentUser].name}`], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = file.name; a.click();
+      URL.revokeObjectURL(url);
+      showToast(`Đã xác thực quyền và tải xuống: ${file.name}`);
+    }
+    function generateSummary(channelMessages) {
+      const points = [], disputes = [], warnings = [];
+      const disputeWords = ['chưa thống nhất', 'chưa chốt', 'bất đồng', 'chưa đồng ý', 'mâu thuẫn', 'tuy nhiên', 'trái chiều'];
+      let deletedCount = 0;
+
+      channelMessages.forEach(m => {
+        if (m.isDeleted) { deletedCount++; return; }
+        const sents = m.text.split(/(?<=[.!?])\s+/).map(s => s.trim()).filter(Boolean);
+        sents.forEach(sent => {
+          const low = sent.toLowerCase();
+          if (low.includes('đổi hạn') || low.includes('dời hạn') || low.includes('giao ') || low.includes('hủy việc')) {
+            points.push({ text: sent, msgId: m.id, author: state.users[m.authorId]?.short || m.authorId });
+          } else if (low.includes('tạm ghi nhận điểm chưa chốt')) {
+            return;
+          } else if (disputeWords.some(w => low.includes(w)) || (low.endsWith('?') && low.length > 12)) {
+            disputes.push({ text: sent, msgId: m.id, author: state.users[m.authorId]?.short || m.authorId });
+          } else {
+            points.push({ text: sent, msgId: m.id, author: state.users[m.authorId]?.short || m.authorId });
+          }
+        });
+      });
+
+      if (deletedCount > 0) warnings.push(`Đã bỏ qua ${deletedCount} tin nhắn đã xóa mềm.`);
+      return { points, disputes, warnings };
+    }
+
+    function extractTasks(channelMessages) {
+      const tasks = [];
+      channelMessages.forEach(m => {
+        if (m.isDeleted) return;
+        const text = m.text;
+        const sents = text.split(/(?<=[.!?])\s+/);
+        sents.forEach(sent => {
+          const low = sent.toLowerCase();
+          if (low.includes('có nên giao') || low.includes('?')) return;
+          const assign = sent.match(/giao\s+@?([A-Za-z0-9_À-ỹ]+)\s+(.+?)\s+(?:vào|trước)\s+([^.,;!?]+)/i);
+          if (assign) {
+            tasks.push({ assignee: assign[1], title: assign[2].trim(), deadline: assign[3].trim(), status: 'Đang mở', statusClass: 'st-open', sources: [m.id] });
+          }
+        });
+        const upd = text.match(/(?:đổi|dời|lùi|chuyển)\s+hạn\s+(.+?)\s+(?:sang|đến|tới|(?<!hoàn\s)thành)\s+([^.,;!?]+)/i);
+        if (upd) {
+          const hint = upd[1].toLowerCase();
+          const newDl = upd[2].replace(/\s+cho\s+kịp.*$/i, '').trim();
+          const target = tasks.find(t => hint.includes(t.assignee.toLowerCase()) || hint.includes(t.title.toLowerCase().slice(0, 8)));
+          if (target) {
+            target.deadline = newDl;
+            target.status = 'Đã đổi hạn';
+            target.statusClass = 'st-updated';
+            if (!target.sources.includes(m.id)) target.sources.push(m.id);
+          }
+        }
+        const can = text.match(/(?:hủy|huỷ)\s+việc\s+([^.,;!?]+)/i);
+        if (can) {
+          const title = can[1].replace(/\s+vì\s+.*$/i, '').trim();
+          const existing = tasks.find(t => title.toLowerCase().includes(t.title.toLowerCase().slice(0, 8)));
+          if (existing) {
+            existing.status = 'Đã hủy'; existing.statusClass = 'st-cancelled';
+            if (!existing.sources.includes(m.id)) existing.sources.push(m.id);
+          } else {
+            tasks.push({ assignee: 'Chưa gán', title, deadline: '—', status: 'Đã hủy', statusClass: 'st-cancelled', sources: [m.id] });
+          }
+        }
+      });
+      return tasks;
+    }
+
+    function sendMessage({ text, fileObj, reqId }) {
+      const channel = state.channels.find(c => c.id === state.activeChannelId);
+      if (!canAccessChannel(state.currentUser, channel)) return showToast('403: Bạn không có quyền gửi tin vào kênh này.');
+      if (channel.archived) return showToast('403: Kênh đã lưu trữ (archived), máy chủ từ chối tin nhắn mới!');
+      if (!text.trim() && !fileObj) return;
+
+      const clientReqId = reqId || ('REQ-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6));
+      state.lastClientReq = { id: clientReqId, text, replyTo: state.replyToId };
+
+      if (state.processedReqIds.includes(clientReqId)) {
+        return showToast(`Chống trùng (DSC-MF-02): Mã yêu cầu ${clientReqId} đã được xử lý trước đó. Không tạo tin trùng!`);
+      }
+      state.processedReqIds.push(clientReqId);
+
+      let newFileId = null;
+      if (fileObj) {
+        newFileId = 'FILE-' + (++state.msgSeq);
+        state.files[newFileId] = { id: newFileId, name: fileObj.name, channelId: channel.id, revokedUsers: [] };
+      }
+
+      const newId = 'MSG-' + (++state.msgSeq);
+      const timeStr = new Date().toTimeString().slice(0, 5);
+      state.messages.push({
+        id: newId, channelId: channel.id, authorId: state.currentUser,
+        text: text.trim() || '(Đính kèm tệp)', time: timeStr,
+        replyTo: state.replyToId, fileId: newFileId, isDeleted: false
+      });
+
+      Object.values(state.users).forEach(u => {
+        if (u.id !== state.currentUser && text.toLowerCase().includes('@' + u.short.toLowerCase())) {
+          state.notifications.unshift({ id: 'N-' + Date.now() + '-' + u.id, targetUser: u.id, channelId: channel.id, msgId: newId, time: timeStr });
+        }
+      });
+
+      state.replyToId = null;
+      saveState();
+      renderAll();
+      showToast(`Đã gửi tin ${newId} (Mã yêu cầu: ${clientReqId})`);
+    }
+
+    function renderUserSwitcher() {
+      const sel = document.getElementById('userSwitcher');
+      sel.innerHTML = Object.values(state.users)
+        .map(u => `<option value="${esc(u.id)}" ${u.id === state.currentUser ? 'selected' : ''}>${esc(u.name)}</option>`)
+        .join('');
+    }
+
+    function renderChannels() {
+      const list = document.getElementById('channelList');
+      list.innerHTML = '';
+      state.channels.forEach(ch => {
+        const hasAccess = canAccessChannel(state.currentUser, ch);
+        const div = document.createElement('div');
+        div.className = 'channel-item' + (ch.id === state.activeChannelId ? ' active' : '');
+        div.innerHTML = `
+          <span>${ch.isPrivate ? '🔒' : '#'} ${esc(ch.name)}</span>
+          <span class="channel-tag">${ch.archived ? 'Lưu trữ' : (hasAccess ? 'Mở' : 'Chặn')}</span>
+        `;
+        div.onclick = () => { state.activeChannelId = ch.id; state.replyToId = null; saveState(); renderAll(); };
+        list.appendChild(div);
+      });
+    }
+
+    function renderChat() {
+      const container = document.getElementById('chatMain');
+      const channel = state.channels.find(c => c.id === state.activeChannelId);
+      if (!canAccessChannel(state.currentUser, channel)) {
+        container.innerHTML = `
+          <div class="denied-screen">
+            <h2 style="margin-bottom:8px;">403 — Truy cập bị từ chối (DSC-MF-01)</h2>
+            <p style="color:#475569; max-width:440px; font-size:14px;">
+              Tài khoản <b>${esc(state.users[state.currentUser].name)}</b> không nằm trong danh sách thành viên kênh riêng <b>#${esc(channel.name)}</b>.
+              Máy chủ đã chặn yêu cầu xem nội dung và tải tệp.
+            </p>
+          </div>
+        `;
+        return;
+      }
+
+      const msgs = state.messages.filter(m => m.channelId === channel.id);
+      const ownerName = state.users[channel.ownerId]?.short || channel.ownerId;
+      container.innerHTML = `
+        <div class="chat-header">
+          <div class="chat-title">
+            <h2>${channel.isPrivate ? '🔒' : '#'} ${esc(channel.name)} ${channel.archived ? '<span class="status-pill st-cancelled">Đã lưu trữ</span>' : ''}</h2>
+            <small>${channel.members.length} thành viên • Chủ kênh: ${esc(ownerName)} • ${channel.isPrivate ? 'Riêng tư' : 'Công khai'}</small>
+          </div>
+          <div style="display:flex; gap:6px;">
+            ${canManageChannel(state.currentUser, channel) ? `<button class="btn-warning" id="toggleArchiveBtn">${channel.archived ? 'Mở lại kênh' : 'Lưu trữ kênh (DSC-MF-05)'}</button>` : ''}
+          </div>
+        </div>
+        <div class="messages" id="messagesList"></div>
+        <div class="composer">
+          <div class="archived-banner" style="display:${channel.archived ? 'block' : 'none'}">
+            Kênh này đã lưu trữ. Mọi yêu cầu gửi tin mới bị máy chủ từ chối (DSC-MF-05).
+          </div>
+          <div class="reply-banner" style="display:${state.replyToId ? 'flex' : 'none'}">
+            <span>Đang trả lời tin nguồn <b>${esc(state.replyToId || '')}</b></span>
+            <button class="btn-outline" id="cancelReplyBtn">Hủy</button>
+          </div>
+          <div class="composer-row">
+            <textarea id="msgInput" placeholder="Nhập tin... (Thử: 'Giao Huy làm báo cáo vào thứ Năm' hoặc 'Đổi hạn...' hoặc 'Hủy việc...')"></textarea>
+            <button class="btn-sm" style="height:46px; padding:0 16px;" id="sendBtn">Gửi tin</button>
+          </div>
+          <div class="composer-tools">
+            <input type="file" id="fileInput" style="font-size:12px;" />
+            <button class="btn-outline" id="retryBtn">↻ Giả lập gửi lại sau mất mạng (DSC-MF-02)</button>
+          </div>
+        </div>
+      `;
+
+      const listEl = document.getElementById('messagesList');
+      msgs.forEach(m => {
+        const card = document.createElement('div');
+        card.className = 'msg-card' + (m.isDeleted ? ' deleted' : '');
+        card.id = 'msg-' + m.id;
+        const replyMsg = m.replyTo ? state.messages.find(x => x.id === m.replyTo) : null;
+        const fileObj = m.fileId ? state.files[m.fileId] : null;
+        const huyRevoked = fileObj && fileObj.revokedUsers.includes('huy');
+        const authorName = state.users[m.authorId]?.name || m.authorId;
+
+        card.innerHTML = `
+          <div class="msg-meta">
+            <span class="msg-author">${esc(authorName)} • <span style="font-weight:400; color:#64748b;">${esc(m.time)}</span></span>
+            <span class="msg-id">${esc(m.id)}</span>
+          </div>
+          ${replyMsg ? `<div class="msg-reply-ref" onclick="jumpToMessage('${esc(replyMsg.id)}')">Trả lời ${esc(replyMsg.id)}: ${replyMsg.isDeleted ? '<i>[Tin đã xóa]</i>' : esc(replyMsg.text.slice(0, 60))}</div>` : ''}
+          <div class="msg-body">${m.isDeleted ? '<i>[Tin nhắn đã bị xóa mềm — AI sẽ bỏ qua tin này]</i>' : formatMentionsSafe(m.text)}</div>
+          ${fileObj && !m.isDeleted ? `
+            <div class="msg-file">
+              <span>📎 <b>${esc(fileObj.name)}</b></span>
+              <div style="display:flex; gap:6px;">
+                <button class="btn-outline" onclick="downloadFile('${esc(fileObj.id)}')">Tải tệp</button>
+                ${canManageChannel(state.currentUser, channel) ? `<button class="btn-danger" onclick="toggleRevokeFile('${esc(fileObj.id)}', 'huy')">${huyRevoked ? 'Cấp lại quyền Huy' : 'Thu hồi quyền Huy'}</button>` : ''}
+              </div>
+            </div>
+          ` : ''}
+          <div class="msg-footer">
+            ${!m.isDeleted ? `<button onclick="setReply('${esc(m.id)}')">↩ Trả lời luồng</button>` : ''}
+            ${canManageChannel(state.currentUser, channel) || m.authorId === state.currentUser ? `<button class="del-btn" onclick="toggleDeleteMsg('${esc(m.id)}')">${m.isDeleted ? 'Khôi phục tin' : 'Xóa mềm (test AI)'}</button>` : ''}
+          </div>
+        `;
+        listEl.appendChild(card);
+      });
+      listEl.scrollTop = listEl.scrollHeight;
+
+      document.getElementById('sendBtn').onclick = () => {
+        sendMessage({ text: document.getElementById('msgInput').value, fileObj: document.getElementById('fileInput').files[0] || null });
+      };
+      document.getElementById('msgInput').onkeydown = (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); document.getElementById('sendBtn').click(); }
+      };
+      document.getElementById('retryBtn').onclick = () => {
+        if (!state.lastClientReq) return showToast('Hãy gửi ít nhất 1 tin nhắn trước để thử gửi lại.');
+        sendMessage({ text: state.lastClientReq.text, reqId: state.lastClientReq.id });
+      };
+      const cancelReply = document.getElementById('cancelReplyBtn');
+      if (cancelReply) cancelReply.onclick = () => { state.replyToId = null; renderChat(); };
+      const archiveBtn = document.getElementById('toggleArchiveBtn');
+      if (archiveBtn) archiveBtn.onclick = () => {
+        channel.archived = !channel.archived;
+        saveState(); renderAll();
+        showToast(channel.archived ? `Đã lưu trữ kênh #${channel.name}.` : `Đã mở lại kênh #${channel.name}.`);
+      };
+    }
+
+    function renderRightPanel() {
+      const channel = state.channels.find(c => c.id === state.activeChannelId);
+      const hasAccess = canAccessChannel(state.currentUser, channel);
+      const sumEl = document.getElementById('tab-summary');
+      const taskEl = document.getElementById('tab-tasks');
+      const memEl = document.getElementById('tab-members');
+
+      if (!hasAccess) {
+        sumEl.innerHTML = '<p style="font-size:13px; color:#64748b;">Không có quyền xem tóm tắt AI của kênh này.</p>';
+        taskEl.innerHTML = '<p style="font-size:13px; color:#64748b;">Không có quyền xem công việc của kênh này.</p>';
+        memEl.innerHTML = '<p style="font-size:13px; color:#64748b;">Ẩn danh sách thành viên kênh riêng.</p>';
+        return;
+      }
+
+      const msgs = state.messages.filter(m => m.channelId === channel.id);
+      const summary = generateSummary(msgs);
+      sumEl.innerHTML = `
+        <div class="ai-card">
+          <h4>Ý chính cuộc trao đổi (có dẫn chứng nguồn)</h4>
+          ${summary.points.length ? summary.points.map(p => `
+            <div style="margin-bottom:8px; line-height:1.4;">• <b>${esc(p.author)}:</b> ${esc(p.text)} <span class="cite-link" onclick="jumpToMessage('${esc(p.msgId)}')">${esc(p.msgId)}</span></div>
+          `).join('') : '<p style="color:#64748b;">Chưa có nội dung.</p>'}
+        </div>
+        <div class="ai-card" style="border-color:#fde68a; background:#fffbeb;">
+          <h4>Vấn đề chưa thống nhất / Cần làm rõ</h4>
+          ${summary.disputes.length ? summary.disputes.map(d => `
+            <div style="margin-bottom:6px; line-height:1.4;">• ${esc(d.text)} <span class="cite-link" onclick="jumpToMessage('${esc(d.msgId)}')">${esc(d.msgId)}</span></div>
+          `).join('') : '<p style="color:#64748b;">Không phát hiện mâu thuẫn.</p>'}
+        </div>
+        ${summary.warnings.length ? `<div class="ai-card" style="background:#f1f5f9;"><b>Lưu ý:</b> ${summary.warnings.map(esc).join(' ')}</div>` : ''}
+      `;
+
+      const tasks = extractTasks(msgs);
+      taskEl.innerHTML = tasks.length ? tasks.map(t => `
+        <div class="ai-card">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; gap:6px;">
+            <b>${esc(t.title)}</b>
+            <span class="status-pill ${t.statusClass}">${esc(t.status)}</span>
+          </div>
+          <div style="font-size:12px; color:#475569; line-height:1.6;">
+            <div>Người nhận: <b>${esc(t.assignee)}</b></div>
+            <div>Thời hạn: <b>${esc(t.deadline)}</b></div>
+            <div>Tin nguồn: ${t.sources.map(id => `<span class="cite-link" onclick="jumpToMessage('${esc(id)}')">${esc(id)}</span>`).join('')}</div>
+          </div>
+        </div>
+      `).join('') : '<p style="font-size:13px; color:#64748b;">Chưa phát hiện công việc nào.</p>';
+
+      const canManage = canManageChannel(state.currentUser, channel);
+      memEl.innerHTML = `
+        <p style="font-size:12px; color:#64748b; margin-bottom:8px;">Quản lý quyền kênh <b>#${esc(channel.name)}</b>:</p>
+        ${Object.values(state.users).map(u => {
+          const inCh = channel.members.includes(u.id);
+          const isOwner = channel.ownerId === u.id;
+          return `
+            <div class="member-row">
+              <span>${esc(u.name)} ${isOwner ? '<span class="status-pill st-updated">Chủ kênh</span>' : (inCh ? '<span class="status-pill st-open">Thành viên</span>' : '<span class="status-pill" style="background:#e2e8f0;">Ngoài kênh</span>')}</span>
+              ${canManage && !isOwner ? `<button class="btn-outline" onclick="toggleMember('${esc(channel.id)}', '${esc(u.id)}')">${inCh ? 'Xóa' : 'Thêm'}</button>` : ''}
+            </div>
+          `;
+        }).join('')}
+        <div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border);">
+          <label style="font-size:12px; color:#64748b; display:block; margin-bottom:6px;">Thêm tài khoản thử nghiệm mới:</label>
+          <div style="display:flex; gap:6px;">
+            <input id="newUserName" type="text" placeholder="vd: TV3 (Lan)" style="flex:1; padding:6px 8px; border:1px solid var(--border); border-radius:6px; font-size:12px;" />
+            <button class="btn-sm" id="addUserBtn">+ Thêm</button>
+          </div>
+        </div>
+      `;
+
+      document.getElementById('addUserBtn').onclick = () => {
+        const raw = document.getElementById('newUserName').value.trim();
+        if (!raw) return;
+        const id = raw.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || ('user_' + Date.now());
+        if (state.users[id]) return showToast('Tài khoản này đã tồn tại.');
+        const short = raw.split(/[\s(]/)[0];
+        state.users[id] = { id, name: raw, short };
+        saveState(); renderAll();
+        showToast(`Đã thêm tài khoản thử: ${raw}`);
+      };
+    }
+
+    function renderNotifications() {
+      const myNotifs = state.notifications.filter(n => n.targetUser === state.currentUser);
+      const badge = document.getElementById('notifBadge');
+      badge.textContent = myNotifs.length;
+      badge.style.display = myNotifs.length ? 'inline-block' : 'none';
+      const list = document.getElementById('notifList');
+      if (!myNotifs.length) {
+        list.innerHTML = '<p style="font-size:13px; color:#64748b;">Không có thông báo mới.</p>';
+        return;
+      }
+      list.innerHTML = myNotifs.map(n => {
+        const ch = state.channels.find(c => c.id === n.channelId);
+        const msg = state.messages.find(m => m.id === n.msgId);
+        const allowed = ch && canAccessChannel(state.currentUser, ch) && msg && !msg.isDeleted;
+        return `
+          <div class="ai-card">
+            <div style="font-size:11px; color:#64748b; margin-bottom:4px;">${allowed ? '#' + esc(ch.name) : 'Kênh giới hạn'} • ${esc(n.time)}</div>
+            <div style="font-size:13px;">
+              ${allowed ? esc(msg.text.slice(0, 90)) : '<i style="color:#dc2626;">[Bản xem trước bị ẩn — Bạn không có quyền đọc nội dung kênh này (DSC-MF-04)]</i>'}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderAll() {
+      renderUserSwitcher();
+      renderChannels();
+      renderChat();
+      renderRightPanel();
+      renderNotifications();
+    }
+
+    window.setReply = (msgId) => { state.replyToId = msgId; renderChat(); };
+    window.toggleDeleteMsg = (msgId) => {
+      const m = state.messages.find(x => x.id === msgId);
+      if (!m) return;
+      m.isDeleted = !m.isDeleted;
+      saveState(); renderAll();
+      showToast(m.isDeleted ? `Đã xóa mềm ${msgId}. Kiểm tra lại AI Tóm tắt / Công việc!` : `Đã khôi phục ${msgId}.`);
+    };
+    window.toggleRevokeFile = (fileId, userId) => {
+      const f = state.files[fileId];
+      const idx = f.revokedUsers.indexOf(userId);
+      if (idx >= 0) { f.revokedUsers.splice(idx, 1); showToast(`Đã cấp lại quyền tải ${f.name} cho ${state.users[userId].short}.`); }
+      else { f.revokedUsers.push(userId); showToast(`Đã thu hồi quyền tải ${f.name} của ${state.users[userId].short} (DSC-MF-03).`); }
+      saveState(); renderChat();
+    };
+    window.toggleMember = (channelId, userId) => {
+      const ch = state.channels.find(c => c.id === channelId);
+      const idx = ch.members.indexOf(userId);
+      if (idx >= 0) { ch.members.splice(idx, 1); showToast(`Đã xóa ${state.users[userId].short} khỏi #${ch.name}.`); }
+      else { ch.members.push(userId); showToast(`Đã thêm ${state.users[userId].short} vào #${ch.name}.`); }
+      saveState(); renderAll();
+    };
+    window.jumpToMessage = jumpToMessage;
+    window.downloadFile = downloadFile;
+
+    document.getElementById('userSwitcher').onchange = (e) => {
+      state.currentUser = e.target.value; state.replyToId = null; saveState(); renderAll();
+      showToast('Đã chuyển tài khoản: ' + state.users[state.currentUser].name);
+    };
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+      };
+    });
+
+    const searchInput = document.getElementById('searchInput');
+    const searchResults = document.getElementById('searchResults');
+    searchInput.oninput = () => {
+      const q = searchInput.value.trim().toLowerCase();
+      if (!q) { searchResults.style.display = 'none'; return; }
+      const matches = state.messages.filter(m => {
+        const ch = state.channels.find(c => c.id === m.channelId);
+        return !m.isDeleted && canAccessChannel(state.currentUser, ch) && m.text.toLowerCase().includes(q);
+      });
+      searchResults.style.display = 'block';
+      searchResults.innerHTML = matches.length ? matches.map(m => `
+        <div class="search-item" onclick="openSearchResult('${esc(m.channelId)}', '${esc(m.id)}')">
+          <b>#${esc(m.channelId)}</b> (${esc(m.id)}) — ${esc(state.users[m.authorId]?.short || m.authorId)}:<br/>
+          <span style="color:#475569;">${esc(m.text)}</span>
+        </div>
+      `).join('') : '<div class="search-item" style="color:#64748b;">Không tìm thấy tin trong các kênh bạn có quyền.</div>';
+    };
+    window.openSearchResult = (channelId, msgId) => {
+      searchResults.style.display = 'none'; searchInput.value = '';
+      state.activeChannelId = channelId; renderAll();
+      setTimeout(() => jumpToMessage(msgId), 100);
+    };
+
+    document.getElementById('openCreateChannel').onclick = () => {
+      const wrap = document.getElementById('newChannelMembers');
+      wrap.innerHTML = Object.values(state.users)
+        .filter(u => u.id !== state.currentUser)
+        .map(u => `<label class="chk-item"><input type="checkbox" value="${esc(u.id)}" /> ${esc(u.name)}</label>`)
+        .join('') || '<span style="font-size:12px; color:#64748b;">Chưa có tài khoản khác.</span>';
+      document.getElementById('channelModal').style.display = 'flex';
+    };
+    document.getElementById('closeChannelModal').onclick = () => document.getElementById('channelModal').style.display = 'none';
+    document.getElementById('saveChannelBtn').onclick = () => {
+      const nameRaw = document.getElementById('newChannelName').value.trim();
+      if (!nameRaw) return;
+      const slugBase = nameRaw.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'kenh-moi';
+      let id = slugBase, i = 2;
+      while (state.channels.some(c => c.id === id)) id = slugBase + '-' + (i++);
+      const isPrivate = document.getElementById('newChannelType').value === 'private';
+      const picked = [...document.querySelectorAll('#newChannelMembers input:checked')].map(el => el.value);
+      const members = isPrivate ? Array.from(new Set([state.currentUser, ...picked])) : Object.keys(state.users);
+      state.channels.push({ id, name: nameRaw, isPrivate, archived: false, ownerId: state.currentUser, members });
+      state.activeChannelId = id;
+      document.getElementById('newChannelName').value = '';
+      document.getElementById('channelModal').style.display = 'none';
+      saveState(); renderAll();
+      showToast(`Đã tạo kênh #${nameRaw} (${members.length} thành viên).`);
+    };
+
+    document.getElementById('notifBtn').onclick = () => document.getElementById('notifModal').style.display = 'flex';
+    document.getElementById('closeNotifModal').onclick = () => document.getElementById('notifModal').style.display = 'none';
+    document.getElementById('openGuideBtn').onclick = () => document.getElementById('guideModal').style.display = 'flex';
+    document.getElementById('closeGuideModal').onclick = () => document.getElementById('guideModal').style.display = 'none';
+    document.getElementById('resetBtn').onclick = () => {
+      localStorage.removeItem(STORAGE_KEY);
+      state = makeDefaultState();
+      renderAll();
+      showToast('Đã khôi phục dữ liệu mẫu ban đầu.');
+    };
+    document.getElementById('testDirectLink').onclick = () => { state.activeChannelId = 'ke-hoach-sprint'; renderAll(); };
+    document.getElementById('testOldFileLink').onclick = () => downloadFile('FILE-01');
+
+    renderAll();
+  </script>
+</body>
+</html>
