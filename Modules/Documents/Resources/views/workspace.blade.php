@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Documents · ERP.Core</title>
+<style>
+:root{--accent:#087468;--soft:#e1f5ee;--line:#e1e5ec;--muted:#697387;--ink:#20293d}
+*{box-sizing:border-box}
+body{margin:0;background:#f6f7fa;color:var(--ink);font:15px/1.5 "Segoe UI",sans-serif}
+header,nav,.row,.spread,.brand,.avatar,.mark{display:flex;align-items:center;gap:10px}
+header,.spread{justify-content:space-between}
+header{background:white;border-bottom:1px solid var(--line);padding:14px 4vw}
+.brand{font-weight:720;font-size:20px;letter-spacing:-.5px;color:var(--ink)}
+.mark,.avatar{justify-content:center;color:white;background:var(--accent);width:36px;height:36px;border-radius:11px;flex-shrink:0}
+.avatar{background:var(--soft);color:var(--accent);font-weight:650;border-radius:50%}
+.row,.spread,nav{flex-wrap:wrap}
+nav,small,.hint,time{color:var(--muted);font-size:13px}
+nav{gap:18px}
+main{width:92%;max-width:1450px;margin:28px auto;display:grid;grid-template-columns:274px minmax(0,1fr);align-items:start;gap:22px}
+aside,section,.panel{min-width:0;background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 3px 9px #26325004}
+aside{padding:16px;overflow-wrap:anywhere}
+section{overflow:hidden}
+.panel{padding:16px;margin:12px 0}
+h1,h2,h3,p{margin:0;overflow-wrap:anywhere}
+h1{font-size:23px;letter-spacing:-.5px}h2{font-size:17px}h3{font-size:14px}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+input,button,textarea,select,.btn{font:inherit;font-size:14px;border:1px solid #d8dde6;background:#fff;border-radius:9px;padding:9px 12px;color:inherit;max-width:100%;min-width:0}
+input:focus,textarea:focus,select:focus{outline:2px solid var(--accent)}
+button,summary,.btn{cursor:pointer;font-weight:600}
+summary{font-size:14px;color:var(--accent);padding:7px 0}
+button:hover,.btn:hover{background:var(--soft);color:var(--accent);text-decoration:none}
+.primary{background:var(--accent);color:white;border-color:var(--accent)}
+.primary:hover{background:var(--accent);color:white;filter:brightness(1.1)}
+.quiet{border:0;padding:4px 6px;color:var(--accent);background:transparent;font-size:13px}
+.danger{color:#b1363d}
+form{margin:0}.stack{display:grid;gap:10px;margin:10px 0}.grow{flex:1;min-width:120px}
+textarea{width:100%;resize:vertical}
+hr{border:0;border-top:1px solid var(--line);margin:16px 0}
+.item{display:flex;gap:9px;align-items:center;color:var(--ink);padding:10px;border-radius:9px;margin:3px 0;font-size:14px;overflow-wrap:anywhere}
+.item:hover,.on{background:var(--soft);color:var(--accent);text-decoration:none}
+.on{font-weight:650}
+.count{margin-left:auto;color:white;background:var(--accent);font-size:12px;padding:1px 7px;border-radius:20px}
+.tag{font-size:12px;padding:3px 9px;background:var(--soft);color:var(--accent);border-radius:7px;font-weight:600}
+.pad{padding:22px 26px}.line{border-bottom:1px solid var(--line)}
+.empty{text-align:center;padding:64px 18px;color:var(--muted)}
+.empty h2{color:var(--ink);margin:14px 0 6px}
+.empty .mark{margin:auto;width:52px;height:52px;font-size:26px;border-radius:16px}
+.msg{display:flex;gap:14px;padding:18px 0;border-bottom:1px solid #edf0f4}
+.msg:last-child{border:0}
+.text,pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:5px 0;font:inherit}
+pre{background:#f8f9fb;padding:16px;font:14px/1.6 Consolas,monospace;max-height:420px;overflow:auto;border-radius:9px}
+blockquote{margin:6px 0;border-left:3px solid var(--accent);color:var(--muted);padding:5px 10px;font-size:14px;background:#f8f9fa;overflow-wrap:anywhere}
+.notice{padding:12px 18px;color:#a12831;background:#fff1ef}
+.split{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(270px,100%),1fr));gap:14px}
+@media(max-width:800px){main{grid-template-columns:1fr;margin:14px auto;gap:14px}header{align-items:start;flex-wrap:wrap}nav{gap:10px}.pad{padding:16px}aside{padding:12px}.msg{gap:8px}.row input[type=date]{width:135px}.item{padding:8px}input,select,textarea{font-size:16px}}
+</style>
+</head>
+<body>
+<header><a class="brand" href="/modules/documents"><span class="mark">▤</span>Documents</a>
+<nav><a href="/">Ứng dụng</a><a href="/modules/documents/examples">Bài mẫu</a><span>{{ auth()->user()->email }}</span>
+<form method="post" action="/logout">@csrf<button class="quiet">Đăng xuất</button></form></nav></header>
+@if ($errors->any())<div role="alert" class="notice">{{ $errors->first() }}</div>@endif
+<main>
+<aside>
+<h2>Thư viện</h2>
+<a class="item {{ !request('scope')&&!$folder?'on':'' }}" href="/modules/documents">▤　Tất cả tài liệu</a>
+<a class="item {{ request('scope')==='shared'?'on':'' }}" href="?scope=shared">↗　Được chia sẻ với tôi</a>
+<a class="item {{ $archived?'on':'' }}" href="?scope=archived">◫　Đã lưu trữ</a>
+<hr><h3>Thư mục của tôi</h3>
+@php
+$tree=$folders->groupBy('parent_id');
+$list=collect();
+$walk=function($id) use (&$walk,$tree,$list) {
+    foreach($tree->get($id,[]) as $node){
+        $list->push($node);
+        $walk($node->id);
+    }
+};
+$walk('');
+@endphp
+@foreach($list as $f)
+<a style="padding-left:{{ 9+min($f->depth,8)*13 }}px" class="item {{ $folder?->id==$f->id?'on':'' }}" href="?folder={{ $f->id }}">▱ {{ $f->name }}</a>
+@endforeach
+<details @if(!$folders->count()) open @endif><summary>＋ Tạo thư mục</summary>
+<form class="stack" action="/modules/documents/folders" method="post">@csrf
+<input name="name" placeholder="Tên thư mục" aria-label="Tên thư mục" required maxlength="180">
+<select name="parent" aria-label="Thư mục cha"><option value="">Cấp cao nhất</option>
+@foreach($list as $f)<option value="{{ $f->id }}" @selected($folder?->id==$f->id)>{{ str_repeat('· ',$f->depth).$f->name }}</option>@endforeach</select>
+<button class="primary">Tạo thư mục</button></form></details>
+@if($folder)
+<details><summary>Di chuyển thư mục này</summary>
+<form class="stack" method="post" action="/modules/documents/move">@csrf
+<input type="hidden" name="folder" value="{{ $folder->id }}">
+<select name="target" aria-label="Chuyển đến"><option value="">Cấp cao nhất</option>
+@foreach($list as $f)@if($folder->id!=$f->id)<option value="{{ $f->id }}">{{ str_repeat('· ',$f->depth).$f->name }}</option>@endif @endforeach</select>
+<button>Chuyển thư mục</button></form></details>
+@endif
+</aside>
+<section class="pad">
+@if($document)
+<a href="/modules/documents">← Thư viện</a>
+<div class="spread" style="margin-top:18px"><h1>{{ $document->title }}</h1><span class="tag">{{ $owner?'Của tôi':'Được chia sẻ' }}</span></div>
+<p class="hint">{{ $owner ? $folders->get($document->folder_id)?->name : 'Quyền đọc và tải các phiên bản' }}</p>
+<div class="panel">
+<div class="spread"><h2>Phiên bản {{ $selected->version_no }} {{ $document->current_version_id==$selected->id?'· Hiện hành':'' }}</h2>
+<a class="btn primary" href="/modules/documents/versions/{{ $selected->id }}">↓ Tải bản gốc</a></div>
+<p>{{ $selected->original_filename }} · {{ number_format($selected->size_bytes/1024,1) }} KB</p>
+<p class="hint">{{ $selected->created_at->format('H:i d/m/Y') }} · {{ $selected->change_note }}</p>
+<details><summary>Thông tin kiểm tra tệp</summary><p class="hint">SHA-256 · {{ $selected->sha256 }}</p><p class="hint">{{ $selected->mime_type }}</p></details>
+@if($preview!==null)
+<div class="split"><div><h3>Nội dung bản {{ $selected->version_no }}</h3><pre>{{ $preview }}</pre></div>
+@if($compare!==null)<div><h3>Bản hiện hành</h3><pre>{{ $compare }}</pre></div>@endif</div>
+<small>Xem trước văn bản gốc, tối đa 16.000 ký tự mỗi bản.</small>
+@else<p class="hint">{{ $selected->render_error ?: 'Đang xử lý văn bản. Tải lại trang sau vài giây.' }}</p>@endif
+</div>
+<h2>Lịch sử phiên bản</h2>
+@foreach($versions as $v)
+<div class="spread line" style="padding:12px 0">
+<div class="grow"><a href="?document={{ $document->id }}&version={{ $v->id }}">V{{ $v->version_no }} · {{ $v->original_filename }}</a><p class="hint">{{ $v->change_note }}</p></div>
+@if($v->id==$document->current_version_id)<span class="tag">Hiện hành</span>
+@elseif($owner)<form method="post" action="/modules/documents/current">@csrf<input type="hidden" name="document" value="{{ $document->id }}"><button name="version" value="{{ $v->id }}">Chọn làm hiện hành</button></form>@endif</div>
+@endforeach
+@if($owner)
+<div class="split">
+<div class="panel"><h2>Thêm phiên bản</h2>
+<form class="stack" method="post" enctype="multipart/form-data" action="/modules/documents/upload">@csrf
+<input type="hidden" name="document" value="{{ $document->id }}"><input type="hidden" name="request_id" value="{{ Str::uuid() }}">
+<input type="file" name="file" aria-label="Phiên bản mới" accept=".md,.txt,.pdf,.png,.jpg,.jpeg" required>
+<input name="note" placeholder="Lý do thay đổi" required maxlength="500"><button class="primary">Tải phiên bản mới</button></form></div>
+<div class="panel"><h2>Chia sẻ với tài khoản</h2>
+<small>Cho phép đọc và tải tất cả phiên bản, kể cả bản mới.</small>
+<form class="stack" method="post" action="/modules/documents/access">@csrf<input type="hidden" name="document" value="{{ $document->id }}">
+<input type="email" required placeholder="Email tài khoản Documents" name="email"><button>Cấp quyền</button></form>
+@foreach($shared as $id=>$email)
+<form class="spread" method="post" action="/modules/documents/access">@csrf<input type="hidden" name="document" value="{{ $document->id }}"><small>{{ $email }}</small><button class="quiet danger" name="revoke" value="{{ $id }}">Thu hồi</button></form>
+@endforeach</div></div>
+<details><summary>Di chuyển hoặc lưu trữ</summary>
+<form class="row" method="post" action="/modules/documents/move">@csrf<input type="hidden" name="document" value="{{ $document->id }}">
+<select name="target" aria-label="Thư mục đích">@foreach($list as $f)<option value="{{ $f->id }}" @selected($document->folder_id==$f->id)>{{ str_repeat('· ',$f->depth).$f->name }}</option>@endforeach</select><button>Di chuyển</button></form>
+<hr><form class="row" method="post" action="/modules/documents/archive">@csrf<input type="hidden" name="document" value="{{ $document->id }}"><button name="archived" value="1" class="danger">Lưu trữ và thu hồi mọi chia sẻ</button><small>Khôi phục sẽ không tự cấp lại quyền.</small></form>
+</details>
+@endif
+@else
+<div class="spread"><h1>{{ $folder?->name ?? ($archived?'Đã lưu trữ':(request('scope')==='shared'?'Được chia sẻ với tôi':'Tất cả tài liệu')) }}</h1>
+<form method="get" class="row">@if($folder)<input type="hidden" name="folder" value="{{ $folder->id }}">@endif
+@if(request('scope'))<input type="hidden" name="scope" value="{{ request('scope') }}">@endif
+<input type="search" name="q" placeholder="Tìm theo tên tài liệu" value="{{ request('q') }}"><button>Tìm</button></form></div>
+@if(count($folders)&&!request('scope'))
+<details class="panel" @if(!$documents->count()&&!request('q')) open @endif><summary>＋ Tải tài liệu mới</summary>
+<form method="post" class="stack" enctype="multipart/form-data" action="/modules/documents/upload">@csrf
+<input type="hidden" name="request_id" value="{{ Str::uuid() }}">
+<div class="row"><input class="grow" name="title" placeholder="Tên tài liệu" maxlength="255" required>
+<select class="grow" name="folder" aria-label="Thư mục" required>@foreach($list as $f)<option value="{{ $f->id }}" @selected($folder?->id==$f->id)>{{ str_repeat('· ',$f->depth).$f->name }}</option>@endforeach</select></div>
+<div class="row"><input class="grow" type="file" aria-label="Tệp" name="file" accept=".md,.txt,.pdf,.png,.jpg,.jpeg" required><button class="primary">Tải lên</button></div>
+<small>TXT, MD, PDF, PNG, JPG · tối đa 10 MB · Xem trước TXT và MD</small></form></details>
+@endif
+@forelse($documents as $doc)
+<div class="spread line" style="padding:18px 0">
+<div class="avatar">▤</div><div class="grow">
+@if($archived)<b>{{ $doc->title }}</b>@else<a href="?document={{ $doc->id }}"><b>{{ $doc->title }}</b></a>@endif
+<p class="hint">{{ $doc->currentVersion?->original_filename }} · {{ $doc->updated_at->format('d/m/Y H:i') }}</p></div>
+<span class="tag">V{{ $doc->currentVersion?->version_no }}</span>
+@if($archived)<form method="post" action="/modules/documents/archive">@csrf<input type="hidden" name="document" value="{{ $doc->id }}"><button name="archived" value="0">Khôi phục</button></form>
+@else<small>{{ $doc->owner_id==auth()->id()?'Của tôi':'Được chia sẻ' }}</small>@endif</div>
+@empty
+<div class="empty"><div class="mark">▤</div><h2>{{ request('q')?'Không tìm thấy tài liệu':'Chưa có tài liệu' }}</h2>
+@if(!request('scope')&&!request('q'))<p>{{ count($folders)?'Tải tệp đầu tiên để bắt đầu theo dõi phiên bản.':'Tạo một thư mục để lưu các tệp của bạn.' }}</p>@endif</div>
+@endforelse
+<div class="spread">@if($documents->previousPageUrl())<a href="{{ $documents->previousPageUrl() }}">← Trước</a>@endif @if($documents->hasMorePages())<a href="{{ $documents->nextPageUrl() }}">Sau →</a>@endif</div>
+@endif
+</section>
+</main>
+</body></html>

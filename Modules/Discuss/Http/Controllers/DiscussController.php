@@ -1,0 +1,215 @@
+<?php
+
+namespace Modules\Discuss\Http\Controllers;
+
+use App\Models\User;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Modules\Discuss\Models\Channel;
+
+final class DiscussController
+{
+    private function joined()
+    {
+        return Channel::whereHas('members', fn ($q) => $q->where('user_id', auth()->id())->where('status', 'active'));
+    }
+
+    private function channel(Request $r, bool $owner = false, bool $allowArchived = false): Channel
+    {
+        $c = $this->joined()->lockForUpdate()->findOrFail($r->integer('channel'));
+        abort_if($owner && $c->owner_id != auth()->id(), 403);
+        abort_if(! $allowArchived && $c->archived_at, 409, 'Kênh đã lưu trữ');
+
+        return $c;
+    }
+
+    private function audit($id, $action, $details = []): void
+    {
+        DB::table('dsc_audit_logs')->insert(['entity_type' => 'channel', 'entity_id' => $id,
+            'actor_id' => auth()->id(), 'action' => $action, 'after_state' => json_encode($details), 'created_at' => now()]);
+    }
+
+    private function open($id)
+    {
+        return to_route('modules.discuss.index', ['channel' => $id]);
+    }
+
+    public function index(Request $r)
+    {
+        $r->validate(['q' => 'nullable|string|max:150', 'from' => 'nullable|date_format:Y-m-d', 'to' => 'nullable|date_format:Y-m-d']);
+        $channels = $this->joined()->orderByDesc('updated_at')->get();
+        $channel = $r->has('channel') ? $channels->firstWhere('id', $r->integer('channel')) : $channels->first();
+        abort_if($r->has('channel') && ! $channel, 404);
+        $members = collect();
+        $messages = null;
+        if ($channel) {
+            $members = User::whereIn('id', $channel->members()->where('status', 'active')->select('user_id'))
+                ->orderBy('name')->pluck('name', 'id');
+            $messages = $channel->messages()->with(['attachments', 'replyTo'])
+                ->when($r->filled('q'), fn ($q) => $q->where('body', 'like', '%'.$r->q.'%'))
+                ->when($r->filled('from'), fn ($q) => $q->whereDate('sent_at', '>=', $r->from))
+                ->when($r->filled('to'), fn ($q) => $q->whereDate('sent_at', '<=', $r->to))
+                ->latest('id')->simplePaginate(40)->withQueryString();
+        }
+        $unread = DB::table('dsc_notifications')->where('user_id', auth()->id())
+            ->whereIn('channel_id', $channels->pluck('id'))->whereNull('read_at')
+            ->groupBy('channel_id')->selectRaw('channel_id,count(*) as total')->pluck('total', 'channel_id');
+        $alerts = $channel ? DB::table('dsc_notifications')->where('user_id', auth()->id())
+            ->where('channel_id', $channel->id)->whereNull('read_at')->whereNotNull('message_id')
+            ->pluck('kind', 'message_id') : collect();
+
+        return view('discuss::workspace', compact('alerts', 'channels', 'channel', 'members', 'messages', 'unread'));
+    }
+
+    public function create(Request $r)
+    {
+        $data = $r->validate(['name' => 'required|string|max:160', 'purpose' => 'nullable|string|max:500']);
+
+        return DB::transaction(function () use ($data) {
+            $channel = Channel::create($data + ['owner_id' => auth()->id(), 'slug' => Str::uuid()->toString(), 'visibility' => 'private']);
+            $channel->members()->create(['user_id' => auth()->id(), 'role' => 'owner', 'joined_at' => now()]);
+            $this->audit($channel->id, 'create');
+
+            return $this->open($channel->id);
+        });
+    }
+
+    public function members(Request $r)
+    {
+        $r->validate(['email' => 'required_without:remove|email', 'remove' => 'nullable|integer']);
+
+        return DB::transaction(function () use ($r) {
+            $c = $this->channel($r, true);
+            if ($r->filled('remove')) {
+                $id = $r->integer('remove');
+                abort_if($id == $c->owner_id, 403);
+                $c->members()->where('user_id', $id)->where('status', 'active')->firstOrFail()
+                    ->update(['status' => 'removed', 'removed_at' => now()]);
+                DB::table('dsc_notifications')->where(['channel_id' => $c->id, 'user_id' => $id])->update(['read_at' => now()]);
+                $this->audit($c->id, 'remove', ['user' => $id]);
+            } else {
+                $user = User::where('email', $r->email)->first();
+                if (! $user || ! $user->can('access Discuss') || $user->id == $c->owner_id) {
+                    throw ValidationException::withMessages(['email' => 'Chọn tài khoản khác có quyền Discuss.']);
+                }
+                $entry = $c->members()->firstOrNew(['user_id' => $user->id]);
+                if (! $entry->exists || $entry->removed_at) {
+                    $entry->fill(['added_by' => auth()->id(), 'joined_at' => now(), 'removed_at' => null, 'status' => 'active', 'role' => 'member'])->save();
+                    $this->notify($c->id, $user->id, 'channel_invite');
+                    $this->audit($c->id, 'invite', ['user' => $user->id]);
+                }
+            }
+
+            return $this->open($c->id);
+        });
+    }
+
+    private function notify($channel, $user, $kind, $message = null): void
+    {
+        if ($user == auth()->id()) {
+            return;
+        }
+        DB::table('dsc_notifications')->insert(['channel_id' => $channel, 'user_id' => $user, 'kind' => $kind,
+            'message_id' => $message, 'event_key' => $message ? "$kind:$message:$user" : (string) Str::uuid(), 'created_at' => now()]);
+    }
+
+    public function read(Request $r)
+    {
+        $c = $this->channel($r, false, true);
+        DB::table('dsc_notifications')->where(['channel_id' => $c->id, 'user_id' => auth()->id()])
+            ->whereNull('read_at')->update(['read_at' => now()]);
+
+        return $this->open($c->id);
+    }
+
+    public function archive(Request $r)
+    {
+        return DB::transaction(function () use ($r) {
+            $c = $this->channel($r, true, true);
+            $archived = $r->boolean('archived');
+            $c->update(['status' => $archived ? 'archived' : 'active', 'archived_at' => $archived ? now() : null,
+                'archived_by' => $archived ? auth()->id() : null]);
+            $this->audit($c->id, $archived ? 'archive' : 'reopen');
+
+            return $this->open($c->id);
+        });
+    }
+
+    public function send(Request $r)
+    {
+        $r->validate(['body' => 'required|string|max:6000', 'request_id' => 'required|uuid',
+            'reply' => 'nullable|integer', 'mention' => 'nullable|integer',
+            'attachment' => 'nullable|file|max:10240|extensions:pdf,txt,png,jpg,jpeg|mimes:pdf,txt,png,jpg,jpeg']);
+        $path = null;
+        try {
+            return DB::transaction(function () use ($r, &$path) {
+                $c = $this->channel($r);
+                $key = ['author_id' => auth()->id(), 'client_req_id' => $r->request_id];
+                if ($existing = $c->messages()->where($key)->first()) {
+                    abort_if($existing->body !== $r->body || $existing->reply_to_id != $r->reply, 409);
+
+                    return $this->open($c->id);
+                }
+                $reply = $r->filled('reply') ? $c->messages()->where('status', '!=', 'retracted')->findOrFail($r->integer('reply')) : null;
+                $mention = $r->filled('mention') ? $c->members()->where('status', 'active')->where('user_id', $r->integer('mention'))->firstOrFail() : null;
+                $m = $c->messages()->create($key + ['body' => $r->body, 'reply_to_id' => $reply?->id, 'sent_at' => now(), 'code' => bin2hex(random_bytes(16))]);
+                if ($file = $r->file('attachment')) {
+                    $path = $file->store('discuss', 'local');
+                    abort_unless($path, 500);
+                    $m->attachments()->create(['source_type' => 'local_upload', 'channel_id' => $c->id, 'storage_path' => $path,
+                        'original_name' => Str::limit($file->getClientOriginalName(), 230), 'mime_type' => $file->getMimeType(),
+                        'size_bytes' => $file->getSize(), 'sha256' => hash_file('sha256', $file->getRealPath()), 'uploaded_by' => auth()->id(), 'created_at' => now()]);
+                }
+                if ($mention) {
+                    $this->notify($c->id, $mention->user_id, 'mention', $m->id);
+                }
+                if ($reply && $reply->author_id != $mention?->user_id &&
+                    $c->members()->where('status', 'active')->where('user_id', $reply->author_id)->exists()) {
+                    $this->notify($c->id, $reply->author_id, 'reply', $m->id);
+                }
+                $this->audit($c->id, 'send', ['message' => $m->id]);
+                $c->touch();
+
+                return $this->open($c->id);
+            });
+        } catch (\Throwable $e) {
+            if ($path) {
+                Storage::disk('local')->delete($path);
+            }
+            throw $e;
+        }
+    }
+
+    public function revise(Request $r)
+    {
+        $r->validate(['message' => 'required|integer', 'revision' => 'required|integer', 'body' => 'required_unless:retract,1|nullable|string|max:6000']);
+
+        return DB::transaction(function () use ($r) {
+            $c = $this->channel($r);
+            $m = $c->messages()->where('author_id', auth()->id())->lockForUpdate()->findOrFail($r->integer('message'));
+            abort_if($m->edit_version !== $r->integer('revision') || $m->status->value === 'retracted', 409);
+            $action = $r->boolean('retract') ? 'retract' : 'edit';
+            DB::table('dsc_message_revisions')->insert(['message_id' => $m->id, 'body_snapshot' => $m->body,
+                'edit_version' => $m->edit_version, 'action' => $action, 'acted_by' => auth()->id(), 'created_at' => now()]);
+            $m->update(['body' => $action === 'edit' ? $r->body : '', 'status' => $action === 'edit' ? 'edited' : 'retracted', 'edit_version' => $m->edit_version + 1]);
+            $this->audit($c->id, $action, ['message' => $m->id]);
+
+            return $this->open($c->id);
+        });
+    }
+
+    public function download(int $id)
+    {
+        $a = DB::table('dsc_message_attachments')->where('id', $id)->where('source_type', 'local_upload')->firstOrFail();
+        $c = $this->joined()->findOrFail($a->channel_id);
+        $c->messages()->where('status', '!=', 'retracted')->findOrFail($a->message_id);
+        abort_if(DB::table('dsc_attachment_revocations')->where(['attachment_id' => $id, 'user_id' => auth()->id()])
+            ->whereNull('reinstated_at')->exists(),404);
+
+        return Storage::disk('local')->download($a->storage_path,$a->original_name,
+            ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
+    }
+}

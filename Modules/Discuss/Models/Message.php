@@ -1,0 +1,62 @@
+<?php
+
+namespace Modules\Discuss\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Modules\Discuss\Enums\MessageStatus;
+
+class Message extends Model
+{
+    use SoftDeletes;
+
+    protected $table = 'dsc_messages';
+
+    protected $fillable = [
+        'code',
+        'channel_id',
+        'author_id',
+        'reply_to_id',
+        'client_req_id',
+        'body',
+        'status',
+        'edit_version',
+        'sent_at',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'status' => MessageStatus::class,
+            'edit_version' => 'integer',
+            'sent_at' => 'datetime',
+        ];
+    }
+
+    public function channel(): BelongsTo
+    {
+        return $this->belongsTo(Channel::class, 'channel_id');
+    }
+
+    public function replyTo(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'reply_to_id');
+    }
+
+    public function replies(): HasMany
+    {
+        return $this->hasMany(self::class, 'reply_to_id');
+    }
+
+    public function revisions(): HasMany
+    {
+        return $this->hasMany(MessageRevision::class, 'message_id');
+    }
+
+    public function attachments(): HasMany
+    {
+        return $this->hasMany(MessageAttachment::class, 'message_id');
+    }
+}

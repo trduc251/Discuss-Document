@@ -1,0 +1,260 @@
+<?php
+
+namespace Modules\Documents\Http\Controllers;
+
+use App\Models\User;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
+use Modules\Documents\Jobs\RenderText;
+use Modules\Documents\Models\Document;
+use Modules\Documents\Models\DocumentVersion;
+use Modules\Documents\Models\Folder;
+use Modules\Documents\Models\Permission;
+
+final class DocumentsController
+{
+    private function folders()
+    {
+        return Folder::where('owner_id', auth()->id())->where('status', 'active');
+    }
+
+    private function grants()
+    {
+        return Permission::where(['resource_type' => 'document', 'subject_type' => 'user'])
+            ->whereNull('revoked_at')->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', now()));
+    }
+
+    private function visible(string $action = 'view')
+    {
+        $ids = $this->grants()->where('subject_id', (string) auth()->id())
+            ->whereJsonContains('actions_json', $action)->select('resource_id');
+
+        return Document::where('status', 'active')->where(fn ($q) => $q->where('owner_id', auth()->id())->orWhereIn('id', $ids));
+    }
+
+    private function owned(Request $r, bool $archived = false): Document
+    {
+        $doc = Document::where('owner_id', auth()->id())->lockForUpdate()->findOrFail($r->integer('document'));
+        abort_unless($doc->status->value === 'active' || ($archived && $doc->status->value === 'archived'), 409);
+
+        return $doc;
+    }
+
+    private function audit($type, $id, $action, $details = []): void
+    {
+        DB::table('doc_audit_logs')->insert(['entity_type' => $type, 'entity_id' => $id, 'actor_id' => auth()->id(),
+            'action' => $action, 'after_state' => json_encode($details), 'created_at' => now()]);
+    }
+
+    private function open($id)
+    {
+        return to_route('modules.documents.index', ['document' => $id]);
+    }
+
+    private function preview($version): ?string
+    {
+        if (! $version || ! $version->markdown_path || $version->render_status->value !== 'ready') {
+            return null;
+        }
+
+        return mb_substr(Storage::disk('local')->get($version->markdown_path) ?? '', 0, 16000);
+    }
+
+    public function index(Request $r)
+    {
+        $r->validate(['q' => 'nullable|string|max:150', 'scope' => 'nullable|in:archived,shared', 'folder' => 'nullable|integer']);
+        $folders = $this->folders()->orderBy('name')->get()->keyBy('id');
+        $folder = $r->filled('folder') ? $folders->get($r->integer('folder')) : null;
+        abort_if($r->filled('folder') && ! $folder, 404);
+        $archived = $r->scope === 'archived';
+        $query = $archived ? Document::where(['status' => 'archived', 'owner_id' => auth()->id()]) : $this->visible();
+        $documents = $query->with('currentVersion')->when($r->scope === 'shared', fn ($q) => $q->where('owner_id', '!=', auth()->id()))
+            ->when($folder, fn ($q) => $q->where('folder_id', $folder->id))
+            ->when($r->filled('q'), fn ($q) => $q->where('title', 'like', '%'.$r->q.'%'))
+            ->latest('updated_at')->simplePaginate(30)->withQueryString();
+        $document = $r->filled('document') ? $this->visible()->findOrFail($r->integer('document')) : null;
+        $versions = $document ? $document->versions()->latest('version_no')->get()->keyBy('id') : collect();
+        $selected = $document ? $versions->get($r->integer('version') ?: $document->current_version_id) : null;
+        abort_if($document && ! $selected, 404);
+        $preview = $this->preview($selected);
+        $compare = $document && $selected->id != $document->current_version_id ? $this->preview($versions->get($document->current_version_id)) : null;
+        $owner = $document && $document->owner_id == auth()->id();
+        $shared = $owner ? User::whereIn('id', $this->grants()->where('resource_id', $document->id)->pluck('subject_id'))->pluck('email', 'id') : collect();
+
+        return view('documents::workspace', compact('folders', 'folder', 'documents', 'document', 'versions', 'selected', 'preview', 'compare', 'owner', 'shared', 'archived'));
+    }
+
+    public function folder(Request $r)
+    {
+        $r->validate(['name' => 'required|string|max:180', 'parent' => 'nullable|integer']);
+
+        return DB::transaction(function () use ($r) {
+            $tree = $this->folders()->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $parent = $r->filled('parent') ? $tree->get($r->integer('parent')) : null;
+            abort_if($r->filled('parent') && ! $parent, 404);
+            if ($this->folders()->where(['parent_id' => $parent?->id, 'name' => $r->name])->exists()) {
+                throw ValidationException::withMessages(['name' => 'Tên thư mục đã tồn tại ở đây.']);
+            }
+            $f = Folder::create(['name' => $r->name, 'parent_id' => $parent?->id, 'depth' => $parent ? $parent->depth + 1 : 0,
+                'owner_id' => auth()->id(), 'inherit_acl' => false, 'code' => bin2hex(random_bytes(12))]);
+            $this->audit('folder', $f->id, 'create');
+
+            return to_route('modules.documents.index', ['folder' => $f->id]);
+        });
+    }
+
+    public function move(Request $r)
+    {
+        $r->validate(['folder' => 'nullable|integer', 'document' => 'nullable|integer', 'target' => 'nullable|integer']);
+
+        return DB::transaction(function () use ($r) {
+            $tree = $this->folders()->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $target = $tree->get($r->integer('target'));
+            abort_if($r->filled('target') && ! $target, 404);
+            if ($r->filled('document')) {
+                $doc = $this->owned($r);
+                abort_unless($target && $tree->has($doc->folder_id), 404);
+                $doc->update(['folder_id' => $target->id]);
+                $this->audit('document', $doc->id, 'move', ['target' => $target->id]);
+
+                return $this->open($doc->id);
+            }
+            $folder = $tree->get($r->integer('folder'));
+            abort_unless($folder, 404);
+            $seen = [$folder->id => true];
+            for ($node = $target; $node; $node = $tree->get($node->parent_id)) {
+                if (isset($seen[$node->id])) {
+                    throw ValidationException::withMessages(['target' => 'Không thể chuyển vào chính thư mục này hoặc thư mục con.']);
+                }
+                $seen[$node->id] = true;
+            }
+            if ($this->folders()->where('id', '!=', $folder->id)->where(['parent_id' => $target?->id, 'name' => $folder->name])->exists()) {
+                throw ValidationException::withMessages(['target' => 'Đích đã có thư mục cùng tên.']);
+            }
+            $folder->update(['parent_id' => $target?->id, 'depth' => $target ? $target->depth + 1 : 0]);
+            $children = $tree->groupBy('parent_id');
+            $queue = [$folder];
+            while ($node = array_pop($queue)) {
+                foreach ($children->get($node->id, []) as $child) {
+                    $child->update(['depth' => $node->depth + 1]);
+                    $queue[] = $child;
+                }
+            }
+            $this->audit('folder', $folder->id, 'move', ['target' => $target?->id]);
+
+            return to_route('modules.documents.index', ['folder' => $folder->id]);
+        });
+    }
+
+    public function upload(Request $r)
+    {
+        $r->validate(['file' => 'required|file|max:10240|extensions:pdf,txt,md,png,jpg,jpeg|mimetypes:application/pdf,text/plain,text/markdown,image/png,image/jpeg',
+            'title' => 'required_without:document|nullable|string|max:255', 'folder' => 'required_without:document|integer',
+            'document' => 'nullable|integer', 'note' => 'required_with:document|nullable|string|max:500', 'request_id' => 'required|uuid']);
+        $file = $r->file('file');
+        $path = null;
+        $hash = hash_file('sha256', $file->getRealPath());
+        try {
+            $v = DB::transaction(function () use ($r, $file, $hash, &$path) {
+                $folder = ! $r->filled('document') ? $this->folders()->lockForUpdate()->findOrFail($r->integer('folder')) : null;
+                $doc = ! $folder ? $this->owned($r) : null;
+                $old = DocumentVersion::where(['created_by' => auth()->id(), 'client_req_id' => $r->request_id])->first();
+                if ($old) {
+                    abort_if($old->sha256 !== $hash || ($doc && $old->document_id != $doc->id) ||
+                        ($folder && ($old->version_no !== 1 || $old->document?->folder_id != $folder->id)), 409);
+
+                    return $old;
+                }
+                $doc ??= Document::create(['code' => bin2hex(random_bytes(16)), 'owner_id' => auth()->id(),
+                    'folder_id' => $folder->id, 'title' => $r->title, 'visibility' => 'restricted']);
+                $path = $file->store('documents/files', 'local');
+                abort_unless($path, 500);
+                $text = in_array($file->getMimeType(), ['text/plain', 'text/markdown'], true);
+                $v = $doc->versions()->create(['version_no' => 1 + $doc->versions()->max('version_no'), 'storage_path' => $path,
+                    'original_filename' => mb_substr($file->getClientOriginalName(), 0, 240), 'mime_type' => $file->getMimeType(),
+                    'size_bytes' => $file->getSize(), 'sha256' => $hash, 'storage_status' => 'stored', 'render_status' => $text ? 'pending' : 'warning',
+                    'render_error' => $text ? null : 'Chỉ có bản gốc. Xem trước hỗ trợ TXT và Markdown.',
+                    'change_note' => $r->note, 'created_at' => now(), 'created_by' => auth()->id(), 'client_req_id' => $r->request_id]);
+                $doc->update(['current_version_id' => $v->id, 'row_version' => ($doc->row_version ?? 1) + 1]);
+                $this->audit('document', $doc->id, 'upload', ['version' => $v->id]);
+
+                return $v;
+            });
+        } catch (\Throwable $e) {
+            if ($path) {
+                Storage::disk('local')->delete($path);
+            }
+            throw $e;
+        }
+        if ($v->render_status->value === 'pending') {
+            RenderText::dispatch($v->id)->onQueue('documents');
+        }
+
+        return $this->open($v->document_id);
+    }
+
+    public function selectVersion(Request $r)
+    {
+        return DB::transaction(function () use ($r) {
+            $doc = $this->owned($r);
+            $v = $doc->versions()->where('storage_status', 'stored')->findOrFail($r->integer('version'));
+            $doc->update(['current_version_id' => $v->id, 'row_version' => $doc->row_version + 1]);
+            $this->audit('document', $doc->id, 'select', ['version' => $v->id]);
+
+            return $this->open($doc->id);
+        });
+    }
+
+    public function share(Request $r)
+    {
+        $r->validate(['email' => 'required_without:revoke|email', 'revoke' => 'nullable|integer']);
+
+        return DB::transaction(function () use ($r) {
+            $doc = $this->owned($r);
+            if ($r->filled('revoke')) {
+                $uid = $r->integer('revoke');
+                $this->grants()->where(['resource_id' => $doc->id, 'subject_id' => (string) $uid])->firstOrFail()->update(['revoked_at' => now()]);
+                $this->audit('document', $doc->id, 'revoke', ['user' => $uid]);
+            } else {
+                $user = User::where('email', $r->email)->first();
+                if (! $user || $user->id == auth()->id() || ! $user->can('access Documents')) {
+                    throw ValidationException::withMessages(['email' => 'Chọn tài khoản khác có quyền Documents.']);
+                }
+                Permission::updateOrCreate(['resource_type' => 'document', 'resource_id' => $doc->id,
+                    'subject_type' => 'user', 'subject_id' => (string) $user->id],
+                    ['actions_json' => ['view', 'download'], 'granted_by' => auth()->id(), 'expires_at' => null, 'revoked_at' => null]);
+                $this->audit('document', $doc->id, 'share', ['user' => $user->id]);
+            }
+
+            return $this->open($doc->id);
+        });
+    }
+
+    public function archive(Request $r)
+    {
+        return DB::transaction(function () use ($r) {
+            $doc = $this->owned($r, true);
+            $archive = $r->boolean('archived');
+            if ($archive) {
+                $this->grants()->where('resource_id', $doc->id)->update(['revoked_at' => now()]);
+                $doc->shareLinks()->whereNull('revoked_at')->update(['revoked_at' => now()]);
+            }
+            $doc->update(['status' => $archive ? 'archived' : 'active', 'archived_at' => $archive ? now() : null]);
+            $this->audit('document', $doc->id, $archive ? 'archive' : 'restore');
+
+            return $archive ? to_route('modules.documents.index', ['scope' => 'archived']) : $this->open($doc->id);
+        });
+    }
+
+    public function download(int $id)
+    {
+        $version = DocumentVersion::where('storage_status','stored')->findOrFail($id);
+        $this->visible('download')->findOrFail($version->document_id);
+        $this->audit('document',$version->document_id,'download',['version' => $id]);
+
+        return Storage::disk('local')->download($version->storage_path,$version->original_filename,
+            ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
+    }
+}
