@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Discuss — Thảo luận nội bộ (Bản chạy thử v2)</title>
+  <title>Discuss • UTH Workspace</title>
   <style>
     :root {
       --bg: #f4f6f9; --sidebar: #1e293b; --sidebar-hover: #334155; --sidebar-active: #2563eb;
@@ -139,31 +139,42 @@
       display: none; z-index: 200; max-width: 390px;
     }
   </style>
+  <link rel="stylesheet" href="discuss-ui.css" />
 </head>
 <body>
+  <nav class="server-rail" aria-label="Không gian làm việc">
+    <a class="server-icon home-icon" href="discuss_prototype.html" aria-label="Discuss">D<span>•</span></a>
+    <div class="rail-divider"></div>
+    <button class="server-icon selected" title="UTH Workspace" aria-label="UTH Workspace">UTH</button>
+    <a class="server-icon docs-icon" href="documents_web_app.html" title="Tài liệu" aria-label="Mở Documents">▤</a>
+    <button class="server-icon add-server" id="railCreate" title="Tạo kênh" aria-label="Tạo kênh">+</button>
+    <div class="rail-bottom">UTH<br><small>ERP.CORE</small></div>
+  </nav>
   <header class="topbar">
-    <div class="brand">Discuss <span>Bản thử v2</span></div>
+    <div class="brand">Discuss <span>UTH WORKSPACE</span></div><button class="top-btn mobile-nav" id="mobileChannels">☰ Kênh</button>
     <div class="search-box">
-      <input id="searchInput" type="text" placeholder="Tra cứu lịch sử theo quyền (DSC-MF-05)..." />
+      <input id="searchInput" type="text" placeholder="Tìm tin nhắn trong workspace…" />
       <div id="searchResults" class="search-results"></div>
     </div>
-    <div class="topbar-right">
+    <div class="topbar-right"><a class="top-btn" href="http://localhost:8088/modules/discuss" style="text-decoration:none;color:#c1c8ff">Mở bản chat thật ↗</a>
       <button class="top-btn" id="openGuideBtn">? Hiểu nhanh</button>
       <select id="userSwitcher"></select>
       <button class="top-btn" id="notifBtn">Thông báo <span class="notif-badge" id="notifBadge">0</span></button>
-      <button class="top-btn" id="resetBtn" title="Khôi phục dữ liệu mẫu ban đầu">↺ Reset</button>
+      <button class="top-btn" id="detailsToggle">☷ Chi tiết</button><button class="top-btn" id="resetBtn" title="Khôi phục dữ liệu mẫu ban đầu">↺ Reset</button>
     </div>
   </header>
 
   <div class="layout">
     <aside class="sidebar">
+      <div class="workspace-title"><div class="workspace-mark">U</div><div>UTH Workspace<small>Không gian của nhóm bạn</small></div><span>⌄</span></div>
+      <div class="workspace-welcome"><span>✦</span><b>Cùng nhau làm điều hay.</b><small>Trao đổi, chia sẻ và kết nối nhóm.</small></div>
       <div class="sidebar-header">
-        <span>Kênh thảo luận</span>
+        <span>⌄ Kênh văn bản</span>
         <button class="btn-sm" id="openCreateChannel">+ Tạo kênh</button>
       </div>
       <div id="channelList"></div>
 
-      <div class="sidebar-section">
+      <details class="sidebar-section"><summary>Công cụ kiểm thử</summary>
         <div class="sidebar-header"><span>Kiểm thử nhanh (Demo)</span></div>
         <div class="direct-url-box">
           <p>Mở thẳng URL kênh riêng (DSC-MF-01):</p>
@@ -173,12 +184,13 @@
           <p>Thử liên kết tệp cũ sau thu hồi (DSC-MF-03):</p>
           <button class="btn-sm" style="width:100%; background:#475569;" id="testOldFileLink">Thử tải file_thiet_ke_v1.pdf</button>
         </div>
-      </div>
+      </details>
+      <div class="sidebar-profile"><span class="profile-avatar">M<span></span></span><div><b>Thành viên workspace</b><small>● Sẵn sàng trao đổi</small></div><span>⚙</span></div>
     </aside>
 
     <main class="chat-main" id="chatMain"></main>
 
-    <aside class="ai-panel">
+    <aside class="ai-panel"><div class="details-heading">✦ Không gian cộng tác <small>Thông tin &amp; hỗ trợ nhóm</small></div><div class="prototype-notice">Bản thử nghiệm · AI dùng quy tắc mô phỏng</div>
       <div class="tabs">
         <button class="tab-btn active" data-tab="summary">AI Tóm tắt</button>
         <button class="tab-btn" data-tab="tasks">AI Công việc</button>
@@ -481,7 +493,7 @@
             <h2 style="margin-bottom:8px;">403 — Truy cập bị từ chối (DSC-MF-01)</h2>
             <p style="color:#475569; max-width:440px; font-size:14px;">
               Tài khoản <b>${esc(state.users[state.currentUser].name)}</b> không nằm trong danh sách thành viên kênh riêng <b>#${esc(channel.name)}</b>.
-              Máy chủ đã chặn yêu cầu xem nội dung và tải tệp.
+              Bản thử nghiệm đã chặn hiển thị nội dung và tải tệp trên trình duyệt.
             </p>
           </div>
         `;
@@ -497,25 +509,25 @@
             <small>${channel.members.length} thành viên • Chủ kênh: ${esc(ownerName)} • ${channel.isPrivate ? 'Riêng tư' : 'Công khai'}</small>
           </div>
           <div style="display:flex; gap:6px;">
-            ${canManageChannel(state.currentUser, channel) ? `<button class="btn-warning" id="toggleArchiveBtn">${channel.archived ? 'Mở lại kênh' : 'Lưu trữ kênh (DSC-MF-05)'}</button>` : ''}
+            ${canManageChannel(state.currentUser, channel) ? `<button class="btn-warning" id="toggleArchiveBtn">${channel.archived ? 'Mở lại kênh' : 'Lưu trữ kênh'}</button>` : ''}
           </div>
         </div>
-        <div class="messages" id="messagesList"></div>
+        <div class="messages" id="messagesList" role="log" aria-label="Lịch sử tin nhắn"></div>
         <div class="composer">
           <div class="archived-banner" style="display:${channel.archived ? 'block' : 'none'}">
-            Kênh này đã lưu trữ. Mọi yêu cầu gửi tin mới bị máy chủ từ chối (DSC-MF-05).
+            Kênh này đã lưu trữ. Không thể gửi tin mới trong kênh đã lưu trữ.
           </div>
           <div class="reply-banner" style="display:${state.replyToId ? 'flex' : 'none'}">
             <span>Đang trả lời tin nguồn <b>${esc(state.replyToId || '')}</b></span>
             <button class="btn-outline" id="cancelReplyBtn">Hủy</button>
           </div>
           <div class="composer-row">
-            <textarea id="msgInput" placeholder="Nhập tin... (Thử: 'Giao Huy làm báo cáo vào thứ Năm' hoặc 'Đổi hạn...' hoặc 'Hủy việc...')"></textarea>
+            <textarea id="msgInput" placeholder="Nhắn tin tới #${esc(channel.name)}" aria-label="Nội dung tin nhắn"></textarea>
             <button class="btn-sm" style="height:46px; padding:0 16px;" id="sendBtn">Gửi tin</button>
           </div>
           <div class="composer-tools">
             <input type="file" id="fileInput" style="font-size:12px;" />
-            <button class="btn-outline" id="retryBtn">↻ Giả lập gửi lại sau mất mạng (DSC-MF-02)</button>
+            <button class="btn-outline" id="retryBtn">↻ Thử gửi lại</button>
           </div>
         </div>
       `;
@@ -791,5 +803,6 @@
 
     renderAll();
   </script>
+  <script src="discuss-ui.js"></script>
 </body>
 </html>
