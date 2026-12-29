@@ -5,6 +5,7 @@ namespace Modules\Documents\Http\Controllers;
 use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
@@ -13,6 +14,7 @@ use Modules\Documents\Models\Document;
 use Modules\Documents\Models\DocumentVersion;
 use Modules\Documents\Models\Folder;
 use Modules\Documents\Models\Permission;
+use Modules\Documents\Models\ShareLink;
 use Modules\Documents\Services\DocumentAccessService;
 use Modules\Documents\Services\DocxTextExtractor;
 use Modules\Documents\Services\SafeMarkdownRenderer;
@@ -139,8 +141,14 @@ final class DocumentsController
             : null;
         $owner = $document && (int) $document->owner_id === $userId;
         $shared = $owner ? User::whereIn('id', $this->grants()->where('resource_id', $document->id)->pluck('subject_id'))->pluck('email', 'id') : collect();
+        $shareLinks = $owner
+            ? $document->shareLinks()
+                ->select(['id', 'document_id', 'version_id', 'allowed_actions', 'expires_at', 'revoked_at', 'created_by', 'created_at'])
+                ->orderByDesc('id')
+                ->get()
+            : collect();
 
-        return view('documents::workspace', compact('folders', 'sharedFolders', 'folder', 'folderOwner', 'folderShared', 'documents', 'document', 'versions', 'selected', 'preview', 'compare', 'renderedPreview', 'renderedCompare', 'owner', 'shared', 'archived', 'trashed'));
+        return view('documents::workspace', compact('folders', 'sharedFolders', 'folder', 'folderOwner', 'folderShared', 'documents', 'document', 'versions', 'selected', 'preview', 'compare', 'renderedPreview', 'renderedCompare', 'owner', 'shared', 'shareLinks', 'archived', 'trashed'));
     }
 
     public function folder(Request $r)
@@ -537,6 +545,156 @@ final class DocumentsController
                     ? to_route('modules.documents.index', ['scope' => 'archived'])
                     : $this->open($doc->id));
         });
+    }
+
+    public function createShareLink(Request $r)
+    {
+        $r->validate([
+            'document' => 'required|integer',
+            'version_id' => 'nullable|integer',
+            'allowed_actions' => 'required',
+            'expires_at' => 'required|date|after:now',
+            'row_version' => 'nullable|integer',
+        ]);
+
+        $rawActions = $r->input('allowed_actions');
+        if (is_string($rawActions)) {
+            $parsed = array_values(array_filter(array_map('trim', explode(',', $rawActions)), fn ($v) => $v !== ''));
+        } elseif (is_array($rawActions)) {
+            $parsed = array_values(array_filter(array_map(fn ($v) => is_string($v) ? trim($v) : '', $rawActions), fn ($v) => $v !== ''));
+        } else {
+            $parsed = [];
+        }
+        $invalid = array_diff($parsed, ['view', 'download']);
+        $actions = array_values(array_unique($parsed));
+        if ($actions === [] || $invalid !== [] || ! in_array('view', $actions, true)) {
+            throw ValidationException::withMessages(['allowed_actions' => 'Quyền liên kết chỉ hỗ trợ view hoặc view,download.']);
+        }
+        sort($actions);
+        // Keep canonical order ['view'] or ['view', 'download']
+        if ($actions === ['download', 'view']) {
+            $actions = ['view', 'download'];
+        }
+
+        $plainToken = bin2hex(random_bytes(32));
+        $tokenHash = hash('sha256', $plainToken);
+        $expiresAt = Carbon::parse((string) $r->input('expires_at'));
+
+        $docId = DB::transaction(function () use ($r, $actions, $tokenHash, $expiresAt) {
+            $doc = $this->owned($r);
+            $this->assertRowVersion($r, $doc);
+            $versionId = null;
+            if ($r->filled('version_id')) {
+                $version = $doc->versions()->where('storage_status', 'stored')->findOrFail($r->integer('version_id'));
+                $versionId = (int) $version->id;
+            }
+            $link = ShareLink::forceCreate([
+                'document_id' => $doc->id,
+                'version_id' => $versionId,
+                'token_hash' => $tokenHash,
+                'allowed_actions' => $actions,
+                'expires_at' => $expiresAt,
+                'created_by' => auth()->id(),
+            ]);
+            $doc->forceFill(['row_version' => (int) $doc->row_version + 1])->save();
+            $this->audit('document', $doc->id, 'share_link_create', [
+                'share_link_id' => $link->id,
+                'version_id' => $versionId,
+                'allowed_actions' => $actions,
+                'expires_at' => $expiresAt->toIso8601String(),
+            ]);
+
+            return (int) $doc->id;
+        });
+
+        return $this->open($docId)->with('share_link_url', route('modules.documents.shareLink.show', ['token' => $plainToken]));
+    }
+
+    public function revokeShareLink(Request $r)
+    {
+        $r->validate([
+            'document' => 'required|integer',
+            'share_link' => 'required|integer',
+            'reason' => 'nullable|string|max:255',
+            'row_version' => 'nullable|integer',
+        ]);
+
+        return DB::transaction(function () use ($r) {
+            $doc = $this->owned($r, true);
+            $this->assertRowVersion($r, $doc);
+            $link = $doc->shareLinks()->findOrFail($r->integer('share_link'));
+            if ($link->revoked_at === null) {
+                $link->forceFill(['revoked_at' => now()])->save();
+            }
+            $doc->forceFill(['row_version' => (int) $doc->row_version + 1])->save();
+            $this->audit('document', $doc->id, 'share_link_revoke', [
+                'share_link_id' => $link->id,
+                'revoked' => true,
+            ], null, $r->input('reason'));
+
+            return $doc->status->value === 'archived'
+                ? to_route('modules.documents.index', ['scope' => 'archived'])
+                : $this->open($doc->id);
+        });
+    }
+
+    public function showShareLink(Request $r, string $token)
+    {
+        abort_unless($this->access->isModuleActive(), 404);
+        abort_unless(preg_match('/^[a-f0-9]{64}$/', $token) === 1, 404);
+
+        $link = ShareLink::where('token_hash', hash('sha256', $token))->first();
+        abort_if(! $link, 404);
+
+        if ($link->revoked_at !== null) {
+            abort(410, 'Liên kết chia sẻ đã bị thu hồi.');
+        }
+        if ($link->expires_at !== null && $link->expires_at->lte(now())) {
+            abort(410, 'Liên kết chia sẻ đã hết hạn.');
+        }
+
+        $doc = Document::find($link->document_id);
+        if (! $doc || $doc->status->value !== 'active') {
+            abort(410, 'Tài liệu không còn khả dụng.');
+        }
+
+        $versionId = $link->version_id ?? $doc->current_version_id;
+        $version = $versionId ? DocumentVersion::where('document_id', $doc->id)->find($versionId) : null;
+        if (! $version || $version->storage_status->value !== 'stored') {
+            abort(410, 'Phiên bản tài liệu không còn khả dụng.');
+        }
+
+        $allowed = is_array($link->allowed_actions) ? $link->allowed_actions : [];
+        $canDownload = in_array('download', $allowed, true);
+        $canView = in_array('view', $allowed, true);
+
+        if ($r->boolean('download')) {
+            abort_unless($canDownload, 403, 'Liên kết này không cho phép tải xuống.');
+            abort_unless(Storage::disk('local')->exists($version->storage_path), 404);
+            $this->audit('document', $doc->id, 'share_link_download', [
+                'share_link_id' => $link->id,
+                'version_id' => $version->id,
+            ]);
+
+            return Storage::disk('local')->download(
+                $version->storage_path,
+                $version->original_filename,
+                ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']
+            );
+        }
+
+        abort_unless($canView, 403, 'Liên kết này không cho phép xem.');
+        $this->audit('document', $doc->id, 'share_link_view', [
+            'share_link_id' => $link->id,
+            'version_id' => $version->id,
+        ]);
+
+        $preview = $this->preview($version);
+        $renderedPreview = $preview !== null && SafeMarkdownRenderer::isMarkdownVersion($version)
+            ? $this->markdown->render($preview)
+            : null;
+
+        return view('documents::share_link', compact('doc', 'version', 'link', 'preview', 'renderedPreview', 'canDownload'));
     }
 
     public function download(int $id)

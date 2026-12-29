@@ -64,6 +64,7 @@ blockquote{margin:6px 0;border-left:3px solid var(--accent);color:var(--muted);p
 <nav><a href="/">Ứng dụng</a><a href="/modules/documents/examples">Bài mẫu</a><span>{{ auth()->user()->email }}</span>
 <form method="post" action="/logout">@csrf<button class="quiet">Đăng xuất</button></form></nav></header>
 @if ($errors->any())<div role="alert" class="notice">{{ $errors->first() }}</div>@endif
+@if (session('share_link_url'))<div role="status" class="panel" style="width:92%;max-width:1450px;margin:14px auto 0;background:var(--soft);border-color:var(--accent)"><b>Liên kết chia sẻ (chỉ hiển thị một lần, hãy sao chép ngay):</b><br><code>{{ session('share_link_url') }}</code></div>@endif
 <main>
 <aside>
 <h2>Thư viện</h2>
@@ -158,6 +159,34 @@ $walk('');
 @foreach($shared as $id=>$email)
 <form class="spread" method="post" action="/modules/documents/access">@csrf<input type="hidden" name="document" value="{{ $document->id }}"><input type="hidden" name="row_version" value="{{ $document->row_version }}"><small>{{ $email }}</small><button class="quiet danger" name="revoke" value="{{ $id }}">Thu hồi</button></form>
 @endforeach</div></div>
+<div class="panel"><h2>Liên kết chia sẻ</h2>
+<small>Chỉ người đã đăng nhập và có quyền Documents truy cập (chờ chốt G0). Token gốc chỉ hiện một lần sau khi tạo.</small>
+<form class="stack" method="post" action="/modules/documents/share-links">@csrf
+<input type="hidden" name="document" value="{{ $document->id }}"><input type="hidden" name="row_version" value="{{ $document->row_version }}">
+<div class="row">
+<select class="grow" name="version_id" aria-label="Phiên bản chia sẻ"><option value="">Bản hiện hành</option>@foreach($versions as $v)<option value="{{ $v->id }}">V{{ $v->version_no }} · {{ $v->original_filename }}</option>@endforeach</select>
+<select name="allowed_actions" aria-label="Quyền liên kết"><option value="view">Chỉ xem</option><option value="view,download">Xem &amp; tải xuống</option></select>
+</div>
+<div class="row">
+<input class="grow" type="datetime-local" name="expires_at" aria-label="Hết hạn" required value="{{ now()->addDays(7)->format('Y-m-d\TH:i') }}">
+<button class="primary">Tạo liên kết</button>
+</div>
+</form>
+@foreach($shareLinks as $sl)
+@php
+$slRevoked = $sl->revoked_at !== null;
+$slExpired = ! $slRevoked && $sl->expires_at !== null && $sl->expires_at->lte(now());
+$slVer = $sl->version_id ? $versions->get($sl->version_id)?->version_no : null;
+$slActions = is_array($sl->allowed_actions) ? implode(', ', $sl->allowed_actions) : '';
+@endphp
+<div class="spread line" style="padding:8px 0">
+<small>#{{ $sl->id }} · {{ $slVer ? 'V'.$slVer : 'Hiện hành' }} · {{ $slActions }} · {{ $sl->expires_at ? $sl->expires_at->format('H:i d/m/Y') : '∞' }} · {{ $slRevoked ? 'Đã thu hồi' : ($slExpired ? 'Hết hạn' : 'Hoạt động') }}</small>
+@if(!$slRevoked)
+<form class="row" method="post" action="/modules/documents/share-links/revoke">@csrf<input type="hidden" name="document" value="{{ $document->id }}"><input type="hidden" name="row_version" value="{{ $document->row_version }}"><input type="hidden" name="share_link" value="{{ $sl->id }}"><input name="reason" placeholder="Lý do thu hồi" maxlength="255"><button class="quiet danger">Thu hồi</button></form>
+@endif
+</div>
+@endforeach
+</div>
 <details><summary>Di chuyển hoặc lưu trữ</summary>
 <form class="row" method="post" action="/modules/documents/move">@csrf<input type="hidden" name="document" value="{{ $document->id }}"><input type="hidden" name="row_version" value="{{ $document->row_version }}">
 <select name="target" aria-label="Thư mục đích">@foreach($list as $f)<option value="{{ $f->id }}" @selected($document->folder_id==$f->id)>{{ str_repeat('· ',$f->depth).$f->name }}</option>@endforeach</select><label class="hint"><input type="checkbox" name="confirm_acl" value="1"> Xác nhận mở rộng quyền nếu có</label><button>Di chuyển</button></form>

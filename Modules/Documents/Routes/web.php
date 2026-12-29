@@ -21,5 +21,8 @@ Route::prefix('modules/documents')->name('modules.documents.')
         Route::post('/restore', 'restore')->name('restore');
         Route::post('/purge-request', 'purgeRequest')->name('purgeRequest');
         Route::post('/retention', 'retention')->name('retention');
+        Route::post('/share-links', 'createShareLink')->name('shareLinks.create');
+        Route::post('/share-links/revoke', 'revokeShareLink')->name('shareLinks.revoke');
+        Route::get('/s/{token}', 'showShareLink')->name('shareLink.show');
         Route::get('/versions/{id}', 'download')->name('download');
     });
