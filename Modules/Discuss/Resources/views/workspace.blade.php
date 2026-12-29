@@ -81,12 +81,13 @@ blockquote{margin:6px 0;border-left:3px solid var(--accent);color:var(--muted);p
 <div class="spread"><span>{{ $name }}</span>
 @if($id==$channel->owner_id)<small>Chủ kênh</small>
 @elseif($owner && !$channel->archived_at)
-<form action="/modules/discuss/members" method="post">@csrf<input type="hidden" name="channel" value="{{ $channel->id }}"><button class="quiet danger" name="remove" value="{{ $id }}">Gỡ</button></form>
+<form action="/modules/discuss/members" method="post">@csrf<input type="hidden" name="channel" value="{{ $channel->id }}"><input type="hidden" name="row_version" value="{{ $channel->row_version }}"><button class="quiet danger" name="remove" value="{{ $id }}">Gỡ</button></form>
 @endif</div>
 @endforeach
 @if($owner && !$channel->archived_at)
 <form action="/modules/discuss/members" method="post" class="stack">@csrf
 <input type="hidden" name="channel" value="{{ $channel->id }}">
+<input type="hidden" name="row_version" value="{{ $channel->row_version }}">
 <input type="email" name="email" required placeholder="Email tài khoản Discuss" aria-label="Email thành viên">
 <button>Mời vào kênh</button></form>
 @endif
@@ -94,7 +95,7 @@ blockquote{margin:6px 0;border-left:3px solid var(--accent);color:var(--muted);p
 <hr><form action="/modules/discuss/mute" method="post">@csrf<input type="hidden" name="channel" value="{{ $channel->id }}">
 <button class="quiet" name="muted" value="{{ !empty($isMuted) ? 0 : 1 }}">{{ !empty($isMuted) ? 'Bật nhắc thông báo' : 'Tắt nhắc thông báo' }}</button></form>
 @if($owner)
-<form action="/modules/discuss/archive" method="post">@csrf<input type="hidden" name="channel" value="{{ $channel->id }}">
+<form action="/modules/discuss/archive" method="post">@csrf<input type="hidden" name="channel" value="{{ $channel->id }}"><input type="hidden" name="row_version" value="{{ $channel->row_version }}">
 <button class="quiet" name="archived" value="{{ $channel->archived_at?0:1 }}">{{ $channel->archived_at?'Mở lại kênh':'Lưu trữ kênh' }}</button></form>
 @endif
 @endif

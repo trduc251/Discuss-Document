@@ -102,17 +102,23 @@ final class DiscussController
 
     public function members(Request $r)
     {
-        $r->validate(['email' => 'required_without:remove|email', 'remove' => 'nullable|integer']);
+        $r->validate([
+            'email' => 'required_without:remove|email',
+            'remove' => 'nullable|integer',
+            'row_version' => 'nullable|integer|min:1',
+        ]);
 
         return DB::transaction(function () use ($r) {
             $c = $this->channel($r, true);
+            abort_if($r->filled('row_version') && $c->row_version !== $r->integer('row_version'), 409, 'Kênh đã thay đổi, hãy tải lại trang.');
             if ($r->filled('remove')) {
                 $id = $r->integer('remove');
                 abort_if($id == $c->owner_id, 403);
                 $c->members()->where('user_id', $id)->where('status', 'active')->firstOrFail()
                     ->forceFill(['status' => 'removed', 'removed_at' => now()])->save();
+                $c->forceFill(['row_version' => $c->row_version + 1])->save();
                 DB::table('dsc_notifications')->where(['channel_id' => $c->id, 'user_id' => $id])->update(['read_at' => now()]);
-                $this->audit($c->id, 'remove', ['user' => $id]);
+                $this->audit($c->id, 'remove', ['user' => $id, 'row_version' => $c->row_version]);
             } else {
                 $user = User::where('email', $r->email)->first();
                 if (! $user || ! $user->can('access Discuss') || $user->id == $c->owner_id) {
@@ -121,8 +127,9 @@ final class DiscussController
                 $entry = $c->members()->firstOrNew(['user_id' => $user->id]);
                 if (! $entry->exists || $entry->removed_at) {
                     $entry->forceFill(['added_by' => auth()->id(), 'joined_at' => now(), 'removed_at' => null, 'status' => 'active', 'role' => 'member'])->save();
+                    $c->forceFill(['row_version' => $c->row_version + 1])->save();
                     $this->notify($c->id, $user->id, 'channel_invite');
-                    $this->audit($c->id, 'invite', ['user' => $user->id]);
+                    $this->audit($c->id, 'invite', ['user' => $user->id, 'row_version' => $c->row_version]);
                 }
             }
 
@@ -176,8 +183,11 @@ final class DiscussController
 
     public function archive(Request $r)
     {
+        $r->validate(['channel' => 'required|integer', 'archived' => 'nullable|boolean', 'row_version' => 'nullable|integer|min:1']);
+
         return DB::transaction(function () use ($r) {
             $c = $this->channel($r, true, true);
+            abort_if($r->filled('row_version') && $c->row_version !== $r->integer('row_version'), 409, 'Kênh đã thay đổi, hãy tải lại trang.');
             $archived = $r->boolean('archived');
             $wasArchived = $c->archived_at !== null;
             if ($wasArchived !== $archived) {
