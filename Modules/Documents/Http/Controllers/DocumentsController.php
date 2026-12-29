@@ -3,6 +3,7 @@
 namespace Modules\Documents\Http\Controllers;
 
 use App\Models\User;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -40,6 +41,22 @@ final class DocumentsController
         abort_unless(in_array($doc->status->value, $allowed, true), 409);
 
         return $doc;
+    }
+
+    private function assertRowVersion(Request $r, Document|Folder $model): void
+    {
+        if ($r->filled('row_version') && $r->integer('row_version') !== (int) $model->row_version) {
+            abort(409, 'Dữ liệu đã thay đổi, vui lòng tải lại trang.');
+        }
+    }
+
+    private function isUniqueVersionConflict(QueryException $e): bool
+    {
+        $sqlState = (string) ($e->errorInfo[0] ?? $e->getCode());
+        $message = $e->getMessage();
+
+        return in_array($sqlState, ['23000', '23505', '23001'], true)
+            && (str_contains($message, 'doc_versions') || str_contains($message, 'uq_doc_ver'));
     }
 
     private function audit($type, $id, $action, $details = [], $before = null, ?string $reason = null): void
@@ -144,10 +161,12 @@ final class DocumentsController
             'folder' => 'required|integer',
             'email' => 'required_without:revoke|email',
             'revoke' => 'nullable|integer',
+            'row_version' => 'nullable|integer',
         ]);
 
         return DB::transaction(function () use ($r) {
             $folder = $this->folders()->lockForUpdate()->findOrFail($r->integer('folder'));
+            $this->assertRowVersion($r, $folder);
             if ($r->filled('revoke')) {
                 $uid = $r->integer('revoke');
                 $this->access->activeGrants('folder')
@@ -155,6 +174,7 @@ final class DocumentsController
                     ->firstOrFail()
                     ->forceFill(['revoked_at' => now()])
                     ->save();
+                $folder->forceFill(['row_version' => (int) $folder->row_version + 1])->save();
                 $this->audit('folder', $folder->id, 'revoke', ['user' => $uid]);
             } else {
                 $user = User::where('email', $r->email)->first();
@@ -177,6 +197,7 @@ final class DocumentsController
                     'expires_at' => null,
                     'revoked_at' => null,
                 ])->save();
+                $folder->forceFill(['row_version' => (int) $folder->row_version + 1])->save();
                 $this->audit('folder', $folder->id, 'share', ['user' => $user->id]);
             }
 
@@ -191,6 +212,7 @@ final class DocumentsController
             'document' => 'nullable|integer',
             'target' => 'nullable|integer',
             'confirm_acl' => 'nullable|boolean',
+            'row_version' => 'nullable|integer',
         ]);
 
         return DB::transaction(function () use ($r) {
@@ -199,6 +221,7 @@ final class DocumentsController
             abort_if($r->filled('target') && ! $target, 404);
             if ($r->filled('document')) {
                 $doc = $this->owned($r);
+                $this->assertRowVersion($r, $doc);
                 abort_unless($target && $tree->has($doc->folder_id), 404);
                 $beforeFolderId = (int) $doc->folder_id;
                 $beforeUsers = $this->access->effectiveUserIdsForDocument($doc, $beforeFolderId);
@@ -209,7 +232,7 @@ final class DocumentsController
                         'confirm_acl' => 'Di chuyển tài liệu làm mở rộng quyền truy cập cho người dùng mới. Vui lòng xác nhận (confirm_acl=1).',
                     ]);
                 }
-                $doc->update(['folder_id' => $target->id]);
+                $doc->forceFill(['folder_id' => $target->id, 'row_version' => (int) $doc->row_version + 1])->save();
                 $this->audit(
                     'document',
                     $doc->id,
@@ -222,6 +245,7 @@ final class DocumentsController
             }
             $folder = $tree->get($r->integer('folder'));
             abort_unless($folder, 404);
+            $this->assertRowVersion($r, $folder);
             $seen = [$folder->id => true];
             for ($node = $target; $node; $node = $tree->get($node->parent_id)) {
                 if (isset($seen[$node->id])) {
@@ -245,7 +269,11 @@ final class DocumentsController
                     'confirm_acl' => 'Di chuyển thư mục làm mở rộng quyền kế thừa cho người dùng mới. Vui lòng xác nhận (confirm_acl=1).',
                 ]);
             }
-            $folder->forceFill(['parent_id' => $target?->id, 'depth' => $target ? $target->depth + 1 : 0])->save();
+            $folder->forceFill([
+                'parent_id' => $target?->id,
+                'depth' => $target ? $target->depth + 1 : 0,
+                'row_version' => (int) $folder->row_version + 1,
+            ])->save();
             $children = $tree->groupBy('parent_id');
             $queue = [$folder];
             while ($node = array_pop($queue)) {
@@ -270,7 +298,8 @@ final class DocumentsController
     {
         $r->validate(['file' => 'required|file|max:10240|extensions:pdf,txt,md,png,jpg,jpeg|mimetypes:application/pdf,text/plain,text/markdown,image/png,image/jpeg',
             'title' => 'required_without:document|nullable|string|max:255', 'folder' => 'required_without:document|integer',
-            'document' => 'nullable|integer', 'note' => 'required_with:document|nullable|string|max:500', 'request_id' => 'required|uuid']);
+            'document' => 'nullable|integer', 'note' => 'required_with:document|nullable|string|max:500',
+            'request_id' => 'required|uuid', 'row_version' => 'nullable|integer']);
         $file = $r->file('file');
         $path = null;
         $hash = hash_file('sha256', $file->getRealPath());
@@ -284,6 +313,9 @@ final class DocumentsController
                         ($folder && ($old->version_no !== 1 || $old->document?->folder_id != $folder->id)), 409);
 
                     return $old;
+                }
+                if ($doc) {
+                    $this->assertRowVersion($r, $doc);
                 }
                 $doc ??= Document::forceCreate(['code' => bin2hex(random_bytes(16)), 'owner_id' => auth()->id(),
                     'folder_id' => $folder->id, 'title' => $r->title, 'visibility' => 'inherit']);
@@ -300,6 +332,14 @@ final class DocumentsController
 
                 return $v;
             });
+        } catch (QueryException $e) {
+            if ($path) {
+                Storage::disk('local')->delete($path);
+            }
+            if ($this->isUniqueVersionConflict($e)) {
+                abort(409, 'Xung đột phiên bản khi tải lên đồng thời.');
+            }
+            throw $e;
         } catch (\Throwable $e) {
             if ($path) {
                 Storage::disk('local')->delete($path);
@@ -315,10 +355,13 @@ final class DocumentsController
 
     public function selectVersion(Request $r)
     {
+        $r->validate(['row_version' => 'nullable|integer']);
+
         return DB::transaction(function () use ($r) {
             $doc = $this->owned($r);
+            $this->assertRowVersion($r, $doc);
             $v = $doc->versions()->where('storage_status', 'stored')->findOrFail($r->integer('version'));
-            $doc->forceFill(['current_version_id' => $v->id, 'row_version' => $doc->row_version + 1])->save();
+            $doc->forceFill(['current_version_id' => $v->id, 'row_version' => (int) $doc->row_version + 1])->save();
             $this->audit('document', $doc->id, 'select', ['version' => $v->id]);
 
             return $this->open($doc->id);
@@ -327,13 +370,15 @@ final class DocumentsController
 
     public function share(Request $r)
     {
-        $r->validate(['email' => 'required_without:revoke|email', 'revoke' => 'nullable|integer']);
+        $r->validate(['email' => 'required_without:revoke|email', 'revoke' => 'nullable|integer', 'row_version' => 'nullable|integer']);
 
         return DB::transaction(function () use ($r) {
             $doc = $this->owned($r);
+            $this->assertRowVersion($r, $doc);
             if ($r->filled('revoke')) {
                 $uid = $r->integer('revoke');
                 $this->grants()->where(['resource_id' => $doc->id, 'subject_id' => (string) $uid])->firstOrFail()->forceFill(['revoked_at' => now()])->save();
+                $doc->forceFill(['row_version' => (int) $doc->row_version + 1])->save();
                 $this->audit('document', $doc->id, 'revoke', ['user' => $uid]);
             } else {
                 $user = User::where('email', $r->email)->first();
@@ -356,6 +401,7 @@ final class DocumentsController
                     'expires_at' => null,
                     'revoked_at' => null,
                 ])->save();
+                $doc->forceFill(['row_version' => (int) $doc->row_version + 1])->save();
                 $this->audit('document', $doc->id, 'share', ['user' => $user->id]);
             }
 
@@ -365,14 +411,21 @@ final class DocumentsController
 
     public function archive(Request $r)
     {
+        $r->validate(['row_version' => 'nullable|integer']);
+
         return DB::transaction(function () use ($r) {
             $doc = $this->owned($r, true);
+            $this->assertRowVersion($r, $doc);
             $archive = $r->boolean('archived');
             if ($archive) {
                 $this->grants()->where('resource_id', $doc->id)->update(['revoked_at' => now()]);
                 $doc->shareLinks()->whereNull('revoked_at')->update(['revoked_at' => now()]);
             }
-            $doc->forceFill(['status' => $archive ? 'archived' : 'active', 'archived_at' => $archive ? now() : null])->save();
+            $doc->forceFill([
+                'status' => $archive ? 'archived' : 'active',
+                'archived_at' => $archive ? now() : null,
+                'row_version' => (int) $doc->row_version + 1,
+            ])->save();
             $this->audit('document', $doc->id, $archive ? 'archive' : 'restore');
 
             return $archive ? to_route('modules.documents.index', ['scope' => 'archived']) : $this->open($doc->id);
@@ -381,14 +434,15 @@ final class DocumentsController
 
     public function trash(Request $r)
     {
-        $r->validate(['document' => 'required|integer', 'reason' => 'nullable|string|max:255']);
+        $r->validate(['document' => 'required|integer', 'reason' => 'nullable|string|max:255', 'row_version' => 'nullable|integer']);
 
         return DB::transaction(function () use ($r) {
             $doc = $this->owned($r, false, ['active', 'archived']);
+            $this->assertRowVersion($r, $doc);
             $before = ['status' => $doc->status->value];
             $this->grants()->where('resource_id', $doc->id)->update(['revoked_at' => now()]);
             $doc->shareLinks()->whereNull('revoked_at')->update(['revoked_at' => now()]);
-            $doc->forceFill(['status' => 'trashed'])->save();
+            $doc->forceFill(['status' => 'trashed', 'row_version' => (int) $doc->row_version + 1])->save();
             $this->audit('document', $doc->id, 'trash', ['status' => 'trashed'], $before, $r->input('reason'));
 
             return to_route('modules.documents.index', ['scope' => 'trash']);
@@ -397,12 +451,13 @@ final class DocumentsController
 
     public function restore(Request $r)
     {
-        $r->validate(['document' => 'required|integer', 'reason' => 'nullable|string|max:255']);
+        $r->validate(['document' => 'required|integer', 'reason' => 'nullable|string|max:255', 'row_version' => 'nullable|integer']);
 
         return DB::transaction(function () use ($r) {
             $doc = $this->owned($r, false, ['trashed']);
+            $this->assertRowVersion($r, $doc);
             $before = ['status' => $doc->status->value];
-            $doc->forceFill(['status' => 'active', 'archived_at' => null])->save();
+            $doc->forceFill(['status' => 'active', 'archived_at' => null, 'row_version' => (int) $doc->row_version + 1])->save();
             $this->audit('document', $doc->id, 'restore_from_trash', ['status' => 'active'], $before, $r->input('reason'));
 
             return $this->open($doc->id);
@@ -411,13 +466,14 @@ final class DocumentsController
 
     public function purgeRequest(Request $r)
     {
-        $r->validate(['document' => 'required|integer', 'reason' => 'nullable|string|max:255']);
+        $r->validate(['document' => 'required|integer', 'reason' => 'nullable|string|max:255', 'row_version' => 'nullable|integer']);
 
         return DB::transaction(function () use ($r) {
             $doc = $this->owned($r, false, ['trashed']);
+            $this->assertRowVersion($r, $doc);
             abort_if($doc->retention_hold, 409, 'Tài liệu đang bị giữ lưu trữ, không thể đề nghị xóa.');
             $before = ['status' => $doc->status->value, 'retention_hold' => (bool) $doc->retention_hold];
-            $doc->forceFill(['status' => 'pending_purge'])->save();
+            $doc->forceFill(['status' => 'pending_purge', 'row_version' => (int) $doc->row_version + 1])->save();
             $this->audit('document', $doc->id, 'purge_request', ['status' => 'pending_purge'], $before, $r->input('reason'));
 
             return to_route('modules.documents.index', ['scope' => 'trash']);
@@ -430,13 +486,15 @@ final class DocumentsController
             'document' => 'required|integer',
             'retention_hold' => 'required|boolean',
             'reason' => 'required|string|max:255',
+            'row_version' => 'nullable|integer',
         ]);
 
         return DB::transaction(function () use ($r) {
             $doc = $this->owned($r, false, ['active', 'archived', 'trashed', 'pending_purge']);
+            $this->assertRowVersion($r, $doc);
             $hold = $r->boolean('retention_hold');
             $before = ['retention_hold' => (bool) $doc->retention_hold];
-            $doc->forceFill(['retention_hold' => $hold])->save();
+            $doc->forceFill(['retention_hold' => $hold, 'row_version' => (int) $doc->row_version + 1])->save();
             $this->audit(
                 'document',
                 $doc->id,
