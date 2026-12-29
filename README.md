@@ -35,5 +35,5 @@ Nếu PHP chưa có trong PATH và dùng bố trí máy hiện tại, thay php b
 
 - Chỉ sửa trong Modules/Discuss và Modules/Documents của repo này. Công cụ đồng bộ một chiều không xóa tệp cũ. Khi đổi tên cần kiểm tra thủ công. Không chạy đồng thời công cụ đồng bộ của bản cũ và bản này trên cùng một lõi.
 - Các bản HTML lưu dữ liệu riêng trong trình duyệt. Chúng không ghi vào database Laravel.
-- MF-01 đến MF-05 mới có các luồng chính. Chưa nghiệm thu phân quyền liên đơn vị, kế thừa quyền thư mục, thời gian thực, PDF/OCR và bốn tác vụ AI. Chưa xác minh MySQL, PostgreSQL, SQL Server hay Docker.
+- MF-01 đến MF-05 của Documents đã hoàn thiện thêm hợp đồng `DocumentAccessContract`, chia sẻ/kế thừa quyền thư mục, xác nhận mở rộng ACL khi di chuyển, thùng rác/khôi phục/đề nghị xóa/giữ lưu trữ, khóa lạc quan `row_version` và cảnh báo `RenderText` (một số mặc định chính sách chờ chốt G0). Chưa nghiệm thu phân quyền liên đơn vị, thời gian thực, PDF/OCR và bốn tác vụ AI. Chưa xác minh MySQL, PostgreSQL, SQL Server hay Docker.
 - Không đưa bản lõi, mật khẩu, dữ liệu cá nhân, tệp người dùng hay trọng số mô hình lên repo. Mở pull request để nhóm xem xét trước khi tích hợp.
