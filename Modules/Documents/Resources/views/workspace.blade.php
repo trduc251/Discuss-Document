@@ -146,6 +146,80 @@ $walk('');
 @elseif($owner)<form method="post" action="/modules/documents/current">@csrf<input type="hidden" name="document" value="{{ $document->id }}"><input type="hidden" name="row_version" value="{{ $document->row_version }}"><button name="version" value="{{ $v->id }}">Chọn làm hiện hành</button></form>@endif</div>
 @endforeach
 @if($owner)
+<div class="panel"><h2>Metadata phiên bản V{{ $selected->version_no }}</h2>
+@if($metadataValues->count())
+<div class="stack">
+@foreach($metadataValues as $mv)
+@php
+$mvRaw = is_array($mv->value_json) ? ($mv->value_json['value'] ?? null) : null;
+$mvDisplay = is_bool($mvRaw) ? ($mvRaw ? 'Có' : 'Không') : (is_array($mvRaw) ? implode(', ', $mvRaw) : (string) $mvRaw);
+@endphp
+<div class="spread line" style="padding:6px 0"><span><b>{{ $mv->schema?->name ?? 'Schema #'.$mv->schema_id }}</b> · {{ $mv->field_key }}</span><span>{{ $mvDisplay }}</span></div>
+@endforeach
+</div>
+@else
+<p class="hint">Chưa có metadata đã xác nhận cho phiên bản này.</p>
+@endif
+@foreach($activeSchemas as $sch)
+<details><summary>Cập nhật theo schema: {{ $sch->name }} ({{ $sch->code }})</summary>
+<form class="stack" method="post" action="/modules/documents/metadata/values">@csrf
+<input type="hidden" name="document" value="{{ $document->id }}">
+<input type="hidden" name="version_id" value="{{ $selected->id }}">
+<input type="hidden" name="schema_id" value="{{ $sch->id }}">
+<input type="hidden" name="row_version" value="{{ $document->row_version }}">
+@foreach(($sch->fields_json ?? []) as $fld)
+@php
+$fKey = $fld['key'] ?? '';
+$fLabel = $fld['label'] ?? $fKey;
+$fType = $fld['type'] ?? 'string';
+$fReq = ! empty($fld['required']);
+$existingMv = $metadataValues->first(fn ($m) => (int) $m->schema_id === (int) $sch->id && $m->field_key === $fKey);
+$existingVal = $existingMv && is_array($existingMv->value_json) ? ($existingMv->value_json['value'] ?? '') : '';
+$existingText = is_bool($existingVal) ? ($existingVal ? 'true' : 'false') : (is_array($existingVal) ? implode(', ', $existingVal) : (string) $existingVal);
+@endphp
+<label class="stack" style="gap:4px"><small>{{ $fLabel }} ({{ $fType }}){{ $fReq ? ' *' : '' }}</small>
+@if($fType==='boolean')
+<select name="values[{{ $fKey }}]" @if($fReq) required @endif><option value="">-- Chọn --</option><option value="true" @selected($existingText==='true')>Có (true)</option><option value="false" @selected($existingText==='false')>Không (false)</option></select>
+@elseif($fType==='date')
+<input type="date" name="values[{{ $fKey }}]" value="{{ $existingText }}" @if($fReq) required @endif>
+@elseif($fType==='number')
+<input type="number" step="any" name="values[{{ $fKey }}]" value="{{ $existingText }}" @if($fReq) required @endif>
+@else
+<input type="text" name="values[{{ $fKey }}]" value="{{ $existingText }}" placeholder="{{ $fType==='list' ? 'Ngăn cách bằng dấu phẩy' : '' }}" @if($fReq) required @endif>
+@endif
+</label>
+@endforeach
+<button class="primary">Lưu metadata</button>
+</form></details>
+@endforeach
+<details><summary>Quản lý schema metadata (chờ chốt G0 về quyền duyệt)</summary>
+<form class="stack" method="post" action="/modules/documents/metadata/schemas">@csrf
+<input type="hidden" name="document" value="{{ $document->id }}">
+<div class="row"><input class="grow" name="code" placeholder="Mã schema (vd: invoice)" required maxlength="64"><input class="grow" name="name" placeholder="Tên schema" required maxlength="160"></div>
+<textarea name="fields_json" rows="3" required placeholder='[{"key":"invoice_no","label":"Số hóa đơn","type":"string","required":true}]'></textarea>
+<button>Tạo schema</button>
+</form>
+@foreach($allSchemas as $sch)
+<form class="spread line" style="padding:6px 0" method="post" action="/modules/documents/metadata/schemas">@csrf
+<input type="hidden" name="document" value="{{ $document->id }}"><input type="hidden" name="schema_id" value="{{ $sch->id }}">
+<small>{{ $sch->code }} · {{ $sch->name }} · {{ $sch->is_active ? 'Đang bật' : 'Đang tắt' }}</small>
+<button class="quiet" name="is_active" value="{{ $sch->is_active ? 0 : 1 }}">{{ $sch->is_active ? 'Tắt' : 'Bật' }}</button>
+</form>
+@endforeach
+</details>
+</div>
+@elseif($metadataValues->count())
+<div class="panel"><h2>Metadata phiên bản V{{ $selected->version_no }}</h2>
+@foreach($metadataValues as $mv)
+@php
+$mvRaw = is_array($mv->value_json) ? ($mv->value_json['value'] ?? null) : null;
+$mvDisplay = is_bool($mvRaw) ? ($mvRaw ? 'Có' : 'Không') : (is_array($mvRaw) ? implode(', ', $mvRaw) : (string) $mvRaw);
+@endphp
+<div class="spread line" style="padding:6px 0"><span><b>{{ $mv->schema?->name ?? 'Schema #'.$mv->schema_id }}</b> · {{ $mv->field_key }}</span><span>{{ $mvDisplay }}</span></div>
+@endforeach
+</div>
+@endif
+@if($owner)
 <div class="split">
 <div class="panel"><h2>Thêm phiên bản</h2>
 <form class="stack" method="post" enctype="multipart/form-data" action="/modules/documents/upload">@csrf

@@ -13,6 +13,8 @@ use Modules\Documents\Jobs\RenderText;
 use Modules\Documents\Models\Document;
 use Modules\Documents\Models\DocumentVersion;
 use Modules\Documents\Models\Folder;
+use Modules\Documents\Models\MetadataSchema;
+use Modules\Documents\Models\MetadataValue;
 use Modules\Documents\Models\Permission;
 use Modules\Documents\Models\ShareLink;
 use Modules\Documents\Services\DocumentAccessService;
@@ -147,8 +149,19 @@ final class DocumentsController
                 ->orderByDesc('id')
                 ->get()
             : collect();
+        $metadataValues = ($document && $selected && $this->access->canViewVersion($userId, $document->code, (int) $selected->version_no))
+            ? MetadataValue::with('schema')
+                ->where('document_id', $document->id)
+                ->where('version_id', $selected->id)
+                ->where('status', 'confirmed')
+                ->orderBy('schema_id')
+                ->orderBy('field_key')
+                ->get()
+            : collect();
+        $activeSchemas = $owner ? MetadataSchema::where('is_active', true)->orderBy('name')->get() : collect();
+        $allSchemas = $owner ? MetadataSchema::orderByDesc('is_active')->orderBy('name')->get() : collect();
 
-        return view('documents::workspace', compact('folders', 'sharedFolders', 'folder', 'folderOwner', 'folderShared', 'documents', 'document', 'versions', 'selected', 'preview', 'compare', 'renderedPreview', 'renderedCompare', 'owner', 'shared', 'shareLinks', 'archived', 'trashed'));
+        return view('documents::workspace', compact('folders', 'sharedFolders', 'folder', 'folderOwner', 'folderShared', 'documents', 'document', 'versions', 'selected', 'preview', 'compare', 'renderedPreview', 'renderedCompare', 'owner', 'shared', 'shareLinks', 'metadataValues', 'activeSchemas', 'allSchemas', 'archived', 'trashed'));
     }
 
     public function folder(Request $r)
@@ -695,6 +708,314 @@ final class DocumentsController
             : null;
 
         return view('documents::share_link', compact('doc', 'version', 'link', 'preview', 'renderedPreview', 'canDownload'));
+    }
+
+    public function saveMetadataSchema(Request $r)
+    {
+        if ($r->filled('schema_id')) {
+            $r->validate([
+                'schema_id' => 'required|integer',
+                'is_active' => 'required|boolean',
+                'document' => 'nullable|integer',
+            ]);
+
+            $schema = MetadataSchema::findOrFail($r->integer('schema_id'));
+            $before = ['is_active' => (bool) $schema->is_active];
+            $nextActive = $r->boolean('is_active');
+            $schema->forceFill(['is_active' => $nextActive])->save();
+            $this->audit('metadata_schema', $schema->id, 'metadata_schema_toggle', ['is_active' => $nextActive], $before);
+
+            return $r->filled('document') ? $this->open($r->integer('document')) : to_route('modules.documents.index');
+        }
+
+        $r->validate([
+            'code' => 'required|string|max:64|regex:/^[a-zA-Z0-9._-]+$/|unique:doc_metadata_schemas,code',
+            'name' => 'required|string|max:160',
+            'schema_version' => 'nullable|string|max:24',
+            'is_active' => 'nullable|boolean',
+            'fields_json' => 'required',
+            'document' => 'nullable|integer',
+        ]);
+
+        $rawFields = $r->input('fields_json');
+        if (is_string($rawFields)) {
+            $fields = json_decode($rawFields, true);
+            if (json_last_error() !== JSON_ERROR_NONE) {
+                throw ValidationException::withMessages(['fields_json' => 'fields_json phải là chuỗi JSON hợp lệ.']);
+            }
+        } elseif (is_array($rawFields)) {
+            $fields = $rawFields;
+        } else {
+            $fields = null;
+        }
+
+        if (! is_array($fields) || $fields === [] || count($fields) > 50) {
+            throw ValidationException::withMessages(['fields_json' => 'fields_json phải chứa từ 1 đến 50 trường dữ liệu.']);
+        }
+
+        $allowedTypes = ['string', 'number', 'date', 'boolean', 'list'];
+        $seenKeys = [];
+        $normalized = [];
+
+        foreach ($fields as $idx => $field) {
+            if (! is_array($field)) {
+                throw ValidationException::withMessages(['fields_json' => "Định nghĩa trường #$idx không hợp lệ."]);
+            }
+            $key = isset($field['key']) && is_string($field['key']) ? trim($field['key']) : '';
+            $label = isset($field['label']) && is_string($field['label']) ? trim($field['label']) : '';
+            $type = isset($field['type']) && is_string($field['type']) ? trim($field['type']) : '';
+            $requiredRaw = $field['required'] ?? false;
+
+            if ($key === '' || mb_strlen($key) > 80 || preg_match('/^[a-zA-Z][a-zA-Z0-9_]*$/', $key) !== 1) {
+                throw ValidationException::withMessages(['fields_json' => "Khóa trường '$key' không hợp lệ."]);
+            }
+            if (isset($seenKeys[$key])) {
+                throw ValidationException::withMessages(['fields_json' => "Trùng khóa trường '$key'."]);
+            }
+            if ($label === '' || mb_strlen($label) > 120) {
+                throw ValidationException::withMessages(['fields_json' => "Nhãn của trường '$key' không hợp lệ."]);
+            }
+            if (! in_array($type, $allowedTypes, true)) {
+                throw ValidationException::withMessages(['fields_json' => "Kiểu '$type' không được hỗ trợ (chỉ string|number|date|boolean|list)."]);
+            }
+            if (! is_bool($requiredRaw) && $requiredRaw !== 0 && $requiredRaw !== 1) {
+                throw ValidationException::withMessages(['fields_json' => "Thuộc tính required của '$key' phải là boolean."]);
+            }
+
+            $seenKeys[$key] = true;
+            $normalized[] = [
+                'key' => $key,
+                'label' => $label,
+                'type' => $type,
+                'required' => (bool) $requiredRaw,
+            ];
+        }
+
+        // approved_by intentionally remains null until G0 confirms schema approval role/policy.
+        $schema = MetadataSchema::forceCreate([
+            'code' => trim((string) $r->input('code')),
+            'name' => trim((string) $r->input('name')),
+            'schema_version' => trim((string) ($r->input('schema_version') ?: 'v1')),
+            'fields_json' => $normalized,
+            'is_active' => $r->has('is_active') ? $r->boolean('is_active') : true,
+            'approved_by' => null,
+        ]);
+
+        $this->audit('metadata_schema', $schema->id, 'metadata_schema_create', [
+            'code' => $schema->code,
+            'schema_version' => $schema->schema_version,
+            'fields_count' => count($normalized),
+            'is_active' => (bool) $schema->is_active,
+        ]);
+
+        return $r->filled('document') ? $this->open($r->integer('document')) : to_route('modules.documents.index');
+    }
+
+    public function saveMetadataValues(Request $r)
+    {
+        $r->validate([
+            'document' => 'required|integer',
+            'version_id' => 'required|integer',
+            'schema_id' => 'required|integer',
+            'values' => 'required|array',
+            'row_version' => 'nullable|integer',
+        ]);
+
+        $target = DB::transaction(function () use ($r) {
+            $doc = $this->owned($r);
+            $this->assertRowVersion($r, $doc);
+            $version = $doc->versions()->findOrFail($r->integer('version_id'));
+            $schema = MetadataSchema::findOrFail($r->integer('schema_id'));
+            if (! $schema->is_active) {
+                throw ValidationException::withMessages(['schema_id' => 'Schema metadata đang tạm tắt.']);
+            }
+
+            $defs = [];
+            foreach (($schema->fields_json ?? []) as $field) {
+                if (is_array($field) && isset($field['key'], $field['type'])) {
+                    $defs[(string) $field['key']] = $field;
+                }
+            }
+
+            $submitted = $r->input('values', []);
+            $unknown = array_diff(array_keys($submitted), array_keys($defs));
+            if ($unknown !== []) {
+                throw ValidationException::withMessages(['values' => 'Trường metadata không có trong schema: '.implode(', ', $unknown)]);
+            }
+
+            $savedKeys = [];
+            foreach ($submitted as $key => $raw) {
+                $def = $defs[(string) $key];
+                $type = (string) $def['type'];
+                $required = (bool) ($def['required'] ?? false);
+                $parsed = $this->parseMetadataFieldValue((string) $key, $type, $raw, $required);
+
+                $existing = MetadataValue::where([
+                    'version_id' => $version->id,
+                    'schema_id' => $schema->id,
+                    'field_key' => (string) $key,
+                ])->first();
+
+                if ($parsed['empty']) {
+                    if ($existing) {
+                        $existing->delete();
+                    }
+
+                    continue;
+                }
+
+                $row = $existing ?? new MetadataValue;
+                $row->forceFill([
+                    'document_id' => $doc->id,
+                    'version_id' => $version->id,
+                    'schema_id' => $schema->id,
+                    'field_key' => (string) $key,
+                    'value_type' => $type,
+                    'value_json' => ['value' => $parsed['value']],
+                    'status' => 'confirmed',
+                    'updated_by' => auth()->id(),
+                ])->save();
+                $savedKeys[] = (string) $key;
+            }
+
+            // Ensure all required fields of this schema exist as confirmed values on the version.
+            $confirmedKeys = MetadataValue::where([
+                'version_id' => $version->id,
+                'schema_id' => $schema->id,
+                'status' => 'confirmed',
+            ])->pluck('field_key')->all();
+
+            foreach ($defs as $key => $def) {
+                if (($def['required'] ?? false) && ! in_array($key, $confirmedKeys, true)) {
+                    throw ValidationException::withMessages(["values.$key" => "Trường bắt buộc '$key' chưa có giá trị."]);
+                }
+            }
+
+            $doc->forceFill(['row_version' => (int) $doc->row_version + 1])->save();
+            $this->audit('document', $doc->id, 'metadata_save', [
+                'version_id' => $version->id,
+                'schema_id' => $schema->id,
+                'fields' => $savedKeys,
+            ]);
+
+            return ['document' => $doc->id, 'version' => $version->id];
+        });
+
+        return to_route('modules.documents.index', $target);
+    }
+
+    /**
+     * @return array{empty: bool, value: mixed}
+     */
+    private function parseMetadataFieldValue(string $key, string $type, mixed $raw, bool $required): array
+    {
+        $isEmpty = $raw === null
+            || (is_string($raw) && trim($raw) === '')
+            || (is_array($raw) && $raw === []);
+
+        if ($isEmpty) {
+            if ($required) {
+                throw ValidationException::withMessages(["values.$key" => "Trường bắt buộc '$key' không được để trống."]);
+            }
+
+            return ['empty' => true, 'value' => null];
+        }
+
+        if ($type === 'string') {
+            if (! is_string($raw) && ! is_int($raw) && ! is_float($raw)) {
+                throw ValidationException::withMessages(["values.$key" => "Trường '$key' phải là chuỗi văn bản."]);
+            }
+            $value = trim((string) $raw);
+            if (mb_strlen($value) > 1000) {
+                throw ValidationException::withMessages(["values.$key" => "Trường '$key' tối đa 1.000 ký tự."]);
+            }
+
+            return ['empty' => false, 'value' => $value];
+        }
+
+        if ($type === 'number') {
+            if (is_bool($raw) || is_array($raw) || is_object($raw)) {
+                throw ValidationException::withMessages(["values.$key" => "Trường '$key' phải là số."]);
+            }
+            $rawStr = trim((string) $raw);
+            if (preg_match('/^-?\d+(\.\d+)?$/', $rawStr) !== 1) {
+                throw ValidationException::withMessages(["values.$key" => "Trường '$key' phải là số hợp lệ."]);
+            }
+            $value = str_contains($rawStr, '.') ? (float) $rawStr : (int) $rawStr;
+
+            return ['empty' => false, 'value' => $value];
+        }
+
+        if ($type === 'date') {
+            if (! is_string($raw)) {
+                throw ValidationException::withMessages(["values.$key" => "Trường '$key' phải là ngày định dạng YYYY-MM-DD."]);
+            }
+            $value = trim($raw);
+            $dt = \DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) !== 1 || ! $dt || $dt->format('Y-m-d') !== $value) {
+                throw ValidationException::withMessages(["values.$key" => "Trường '$key' phải là ngày hợp lệ (YYYY-MM-DD)."]);
+            }
+
+            return ['empty' => false, 'value' => $value];
+        }
+
+        if ($type === 'boolean') {
+            if (is_bool($raw)) {
+                return ['empty' => false, 'value' => $raw];
+            }
+            if ($raw === 1 || $raw === 0) {
+                return ['empty' => false, 'value' => $raw === 1];
+            }
+            if (is_string($raw)) {
+                $lower = strtolower(trim($raw));
+                if (in_array($lower, ['1', 'true'], true)) {
+                    return ['empty' => false, 'value' => true];
+                }
+                if (in_array($lower, ['0', 'false'], true)) {
+                    return ['empty' => false, 'value' => false];
+                }
+            }
+            throw ValidationException::withMessages(["values.$key" => "Trường '$key' phải là boolean (true/false/1/0)."]);
+        }
+
+        if ($type === 'list') {
+            if (is_string($raw)) {
+                $items = array_values(array_filter(array_map('trim', explode(',', $raw)), fn ($s) => $s !== ''));
+            } elseif (is_array($raw)) {
+                $items = [];
+                foreach ($raw as $item) {
+                    if (! is_string($item) && ! is_int($item) && ! is_float($item)) {
+                        throw ValidationException::withMessages(["values.$key" => "Phần tử danh sách '$key' phải là chuỗi."]);
+                    }
+                    $trimmed = trim((string) $item);
+                    if ($trimmed !== '') {
+                        $items[] = $trimmed;
+                    }
+                }
+            } else {
+                throw ValidationException::withMessages(["values.$key" => "Trường '$key' phải là danh sách."]);
+            }
+
+            if ($items === []) {
+                if ($required) {
+                    throw ValidationException::withMessages(["values.$key" => "Trường bắt buộc '$key' không được để trống."]);
+                }
+
+                return ['empty' => true, 'value' => null];
+            }
+            if (count($items) > 100) {
+                throw ValidationException::withMessages(["values.$key" => "Trường '$key' tối đa 100 phần tử."]);
+            }
+            foreach ($items as $item) {
+                if (mb_strlen($item) > 200) {
+                    throw ValidationException::withMessages(["values.$key" => "Mỗi phần tử trong '$key' tối đa 200 ký tự."]);
+                }
+            }
+
+            return ['empty' => false, 'value' => $items];
+        }
+
+        throw ValidationException::withMessages(["values.$key" => "Kiểu dữ liệu '$type' không được hỗ trợ."]);
     }
 
     public function download(int $id)
