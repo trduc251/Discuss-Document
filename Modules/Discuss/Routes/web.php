@@ -10,6 +10,7 @@ Route::prefix('modules/discuss')->name('modules.discuss.')
     ->middleware(['auth', 'can:access Discuss', 'cache.headers:no_store;private'])
     ->controller(Workspace::class)->group(function () {
         Route::get('/', 'index')->name('index');
+        Route::get('/poll', 'poll')->name('poll');
         Route::post('/channels', 'create')->name('create');
         Route::post('/channels/update', 'updateChannel')->name('channels.update');
         Route::post('/members', 'members')->name('members');

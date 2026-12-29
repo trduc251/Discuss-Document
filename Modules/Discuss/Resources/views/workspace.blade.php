@@ -179,13 +179,20 @@ blockquote{margin:6px 0;border-left:3px solid var(--accent);color:var(--muted);p
 </div>
 <div class="pad">
 <div class="spread"><small>{{ ($scope ?? 'channel') === 'all' ? 'Kết quả tìm trên tất cả kênh đang tham gia' : ($messages->onFirstPage()?'Tin nhắn gần nhất':'Lịch sử kênh') }}</small>
-<div class="row">@if($messages->hasMorePages())<a href="{{ $messages->nextPageUrl() }}">← Cũ hơn</a>@endif
+<div class="row">
+@if(($scope ?? 'channel') === 'channel')
+<button type="button" class="quiet" id="poll-refresh">Làm mới</button>
+<label class="hint" style="display:flex;align-items:center;gap:4px"><input type="checkbox" id="poll-auto"> Tự làm mới (15s)</label>
+<small class="hint" id="poll-status" aria-live="polite"></small>
+@endif
+@if($messages->hasMorePages())<a href="{{ $messages->nextPageUrl() }}">← Cũ hơn</a>@endif
 @if($messages->previousPageUrl())<a href="{{ $messages->previousPageUrl() }}">Mới hơn →</a>@endif</div></div>
+<div id="messages-list" data-channel-id="{{ $channel->id }}" data-row-version="{{ $channel->row_version }}" data-last-id="{{ $messages ? (int) ($messages->getCollection()->max('id') ?? 0) : 0 }}">
 @forelse($messages->getCollection()->reverse() as $m)
 @php($isAllScope = ($scope ?? 'channel') === 'all')
 @php($who = $isAllScope ? (in_array($m->author_id, ($searchActiveByChannel[$m->channel_id] ?? []), true) ? ($searchNames[$m->author_id] ?? 'Cựu thành viên') : 'Cựu thành viên') : ($members[$m->author_id] ?? 'Cựu thành viên'))
 @php($msgChannel = $isAllScope ? $m->channel : $channel)
-<div class="msg" id="m{{ $m->id }}"><span class="avatar">{{ mb_strtoupper(mb_substr($who,0,1)) }}</span>
+<div class="msg" id="m{{ $m->id }}" data-message-id="{{ $m->id }}"><span class="avatar">{{ mb_strtoupper(mb_substr($who,0,1)) }}</span>
 <div style="min-width:0;flex:1"><div class="row"><b>{{ $who }}</b><time>{{ $m->sent_at->format('H:i · d/m/Y') }}</time>
 @if($isAllScope && $msgChannel)
 <a class="tag" href="?channel={{ $msgChannel->id }}#m{{ $m->id }}"># {{ $msgChannel->name }}@if($msgChannel->archived_at) (Lưu trữ)@endif</a>
@@ -244,6 +251,7 @@ blockquote{margin:6px 0;border-left:3px solid var(--accent);color:var(--muted);p
 @empty
 <div class="empty">{{ request()->hasAny(['q','from','to']) || ($scope ?? 'channel') === 'all' ? 'Không tìm thấy tin phù hợp.' : 'Chưa có tin nhắn. Hãy gửi lời chào đầu tiên.' }}</div>
 @endforelse
+</div>
 @if(($scope ?? 'channel') !== 'all' && !$channel->archived_at)
 <form class="panel" method="post" enctype="multipart/form-data" action="/modules/discuss/messages">@csrf
 <input type="hidden" name="channel" value="{{ $channel->id }}"><input type="hidden" name="request_id" value="{{ Str::uuid() }}">
@@ -263,6 +271,196 @@ document.querySelectorAll('[data-reply]').forEach(el=>el.onclick=()=>{
 cancel.onclick=()=>{reply.value='';cancel.hidden=true};
 </script>
 @elseif($channel->archived_at)<p class="hint">Kênh đang lưu trữ. Chỉ chủ kênh có thể mở lại.</p>@endif
+@if(($scope ?? 'channel') === 'channel' && $channel)
+<script>
+(() => {
+  const list = document.querySelector('#messages-list');
+  const btn = document.querySelector('#poll-refresh');
+  const auto = document.querySelector('#poll-auto');
+  const status = document.querySelector('#poll-status');
+  if (!list || !btn || !auto || !status) return;
+  const channelId = Number(list.dataset.channelId || 0);
+  let lastId = Number(list.dataset.lastId || 0);
+  let rowVersion = Number(list.dataset.rowVersion || 0);
+  let timer = null;
+  let busy = false;
+
+  const stopAuto = () => {
+    auto.checked = false;
+    if (timer !== null) {
+      clearInterval(timer);
+      timer = null;
+    }
+  };
+
+  const renderMessage = (m) => {
+    const existing = list.querySelector('[data-message-id="' + String(Number(m.id)) + '"]');
+    if (existing) return;
+    const empty = list.querySelector('.empty');
+    if (empty) empty.remove();
+
+    const wrap = document.createElement('div');
+    wrap.className = 'msg';
+    wrap.id = 'm' + String(Number(m.id));
+    wrap.dataset.messageId = String(Number(m.id));
+
+    const avatar = document.createElement('span');
+    avatar.className = 'avatar';
+    const who = typeof m.author_name === 'string' && m.author_name ? m.author_name : 'Cựu thành viên';
+    avatar.textContent = who.slice(0, 1).toUpperCase();
+
+    const bodyWrap = document.createElement('div');
+    bodyWrap.style.minWidth = '0';
+    bodyWrap.style.flex = '1';
+
+    const meta = document.createElement('div');
+    meta.className = 'row';
+    const author = document.createElement('b');
+    author.textContent = who;
+    meta.appendChild(author);
+
+    if (m.sent_at) {
+      const t = document.createElement('time');
+      t.textContent = String(m.sent_at);
+      meta.appendChild(t);
+    }
+    if (m.edit_version > 1 && m.body) {
+      const ed = document.createElement('small');
+      ed.textContent = 'Đã sửa';
+      meta.appendChild(ed);
+    }
+    bodyWrap.appendChild(meta);
+
+    if (m.retracted) {
+      const ret = document.createElement('i');
+      ret.className = 'hint';
+      ret.textContent = 'Tin nhắn đã được thu hồi';
+      bodyWrap.appendChild(ret);
+    } else {
+      const p = document.createElement('p');
+      p.className = 'text';
+      p.textContent = typeof m.body === 'string' ? m.body : '';
+      bodyWrap.appendChild(p);
+
+      if (Array.isArray(m.attachments)) {
+        m.attachments.forEach((att) => {
+          const row = document.createElement('div');
+          const attId = Number(att.id);
+          const label = typeof att.label === 'string' ? att.label : 'Tài liệu bị giới hạn';
+          if (!att.allowed || att.revoked) {
+            const s = document.createElement('small');
+            s.className = 'danger';
+            s.textContent = label;
+            row.appendChild(s);
+          } else if (att.can_download && Number.isInteger(attId) && attId > 0) {
+            const a = document.createElement('a');
+            a.setAttribute('href', '/modules/discuss/attachments/' + String(attId));
+            a.textContent = '↓ ' + label;
+            row.appendChild(a);
+          } else {
+            const sp = document.createElement('span');
+            sp.textContent = label;
+            row.appendChild(sp);
+          }
+          bodyWrap.appendChild(row);
+        });
+      }
+    }
+
+    wrap.appendChild(avatar);
+    wrap.appendChild(bodyWrap);
+    list.appendChild(wrap);
+  };
+
+  const applyRetracted = (ids) => {
+    if (!Array.isArray(ids)) return;
+    ids.forEach((rawId) => {
+      const id = Number(rawId);
+      if (!Number.isInteger(id) || id <= 0) return;
+      const el = list.querySelector('[data-message-id="' + String(id) + '"]');
+      if (!el) return;
+      const content = el.children[1];
+      if (!content) return;
+      if (content.querySelector('i.hint') && !content.querySelector('p.text')) return;
+      const meta = content.querySelector('.row');
+      const ret = document.createElement('i');
+      ret.className = 'hint';
+      ret.textContent = 'Tin nhắn đã được thu hồi';
+      content.replaceChildren();
+      if (meta) content.appendChild(meta);
+      content.appendChild(ret);
+    });
+  };
+
+  const pollOnce = async () => {
+    if (busy || !Number.isInteger(channelId) || channelId <= 0) return;
+    busy = true;
+    try {
+      const qs = new URLSearchParams({
+        channel: String(channelId),
+        after_id: String(lastId),
+        since_version: String(rowVersion),
+      });
+      const res = await fetch('/modules/discuss/poll?' + qs.toString(), {
+        headers: { 'Accept': 'application/json' },
+        credentials: 'same-origin',
+        cache: 'no-store',
+      });
+      if (res.status === 404 || res.status === 403) {
+        stopAuto();
+        status.textContent = 'Không còn quyền truy cập kênh.';
+        return;
+      }
+      if (!res.ok) {
+        status.textContent = 'Không thể làm mới (' + String(res.status) + ').';
+        return;
+      }
+      const data = await res.json();
+      if (Array.isArray(data.messages)) {
+        data.messages.forEach((m) => {
+          renderMessage(m);
+          const mid = Number(m.id);
+          if (Number.isInteger(mid) && mid > lastId) {
+            lastId = mid;
+          }
+        });
+        list.dataset.lastId = String(lastId);
+      }
+      applyRetracted(data.retracted_ids);
+      const badge = document.querySelector('#sidebar-unread-total');
+      if (badge && typeof data.unread_total === 'number') {
+        badge.textContent = String(data.unread_total);
+      }
+      if (data.channel_changed && data.channel && typeof data.channel.row_version === 'number') {
+        rowVersion = data.channel.row_version;
+        list.dataset.rowVersion = String(rowVersion);
+        status.textContent = 'Kênh đã thay đổi (v' + String(rowVersion) + '), hãy tải lại trang.';
+      } else {
+        const unread = typeof data.unread_total === 'number' ? data.unread_total : 0;
+        status.textContent = 'Đã làm mới · ' + String(unread) + ' chưa đọc';
+      }
+    } catch (_err) {
+      status.textContent = 'Lỗi kết nối khi làm mới.';
+    } finally {
+      busy = false;
+    }
+  };
+
+  btn.addEventListener('click', pollOnce);
+  auto.addEventListener('change', () => {
+    if (auto.checked) {
+      if (timer === null) {
+        timer = setInterval(pollOnce, 15000);
+      }
+      status.textContent = 'Đang bật tự làm mới mỗi 15 giây.';
+    } else {
+      stopAuto();
+      status.textContent = 'Đã tắt tự làm mới.';
+    }
+  });
+})();
+</script>
+@endif
 </div>
 @endif
 </section>

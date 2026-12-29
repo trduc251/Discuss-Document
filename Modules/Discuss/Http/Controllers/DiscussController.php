@@ -461,6 +461,143 @@ final class DiscussController
         return to_route('modules.discuss.index', ['scope' => 'notifications']);
     }
 
+    public function poll(Request $r)
+    {
+        $data = $r->validate([
+            'channel' => 'required|integer|min:1',
+            'after_id' => 'nullable|integer|min:0',
+            'since_version' => 'nullable|integer|min:0',
+        ]);
+        $viewerId = (int) auth()->id();
+        $c = $this->access->requireActiveChannel((int) $data['channel'], $viewerId, allowArchived: true);
+
+        $joinedIds = $this->access->joinedChannelsQuery($viewerId)->pluck('id');
+        $unreadTotal = (int) DB::table('dsc_notifications')
+            ->where('user_id', $viewerId)
+            ->whereIn('channel_id', $joinedIds)
+            ->whereNull('read_at')
+            ->where('muted', false)
+            ->count();
+        $channelUnread = (int) DB::table('dsc_notifications')
+            ->where('user_id', $viewerId)
+            ->where('channel_id', $c->id)
+            ->whereNull('read_at')
+            ->where('muted', false)
+            ->count();
+
+        $afterId = $r->filled('after_id') ? $r->integer('after_id') : null;
+        $sinceVersion = $r->filled('since_version') ? $r->integer('since_version') : null;
+
+        $rows = ($afterId !== null && $afterId > 0)
+            ? $c->messages()->with('attachments')->where('id', '>', $afterId)->orderBy('id')->limit(50)->get()
+            : $c->messages()->with('attachments')->latest('id')->limit(50)->get()->reverse()->values();
+
+        $retractedIds = $c->messages()
+            ->where('status', 'retracted')
+            ->latest('id')
+            ->limit(50)
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->values()
+            ->all();
+
+        $activeMemberIds = $c->members()->where('status', 'active')->pluck('user_id');
+        $memberNames = $activeMemberIds->isNotEmpty()
+            ? User::whereIn('id', $activeMemberIds)->pluck('name', 'id')
+            : collect();
+
+        $attachmentIds = $rows->flatMap(fn ($m) => $m->attachments->pluck('id'))->all();
+        $myRevoked = $attachmentIds ? DB::table('dsc_attachment_revocations')
+            ->whereIn('attachment_id', $attachmentIds)
+            ->where('user_id', $viewerId)
+            ->whereNull('reinstated_at')
+            ->pluck('attachment_id')
+            ->map(fn ($id) => (int) $id)
+            ->all() : [];
+
+        $docAccess = $this->docAccess();
+        $messagesPayload = $rows->map(function ($m) use ($memberNames, $myRevoked, $docAccess, $viewerId) {
+            $isRetracted = $m->status->value === 'retracted';
+            $attachments = [];
+            if (! $isRetracted) {
+                foreach ($m->attachments as $att) {
+                    $attId = (int) $att->id;
+                    $revoked = in_array($attId, $myRevoked, true);
+                    if ($att->source_type->value === 'documents_ref') {
+                        if ($revoked || ! $docAccess || $att->ext_module !== 'documents' || ! $att->ext_record_id) {
+                            $attachments[] = [
+                                'id' => $attId,
+                                'source_type' => 'documents_ref',
+                                'label' => 'Tài liệu bị giới hạn',
+                                'allowed' => false,
+                                'can_download' => false,
+                                'revoked' => $revoked,
+                            ];
+                        } else {
+                            $ver = $att->ext_version_id !== null && $att->ext_version_id !== '' ? (int) $att->ext_version_id : null;
+                            $desc = $docAccess->describe($viewerId, (string) $att->ext_record_id, $ver);
+                            if ($desc === null) {
+                                $attachments[] = [
+                                    'id' => $attId,
+                                    'source_type' => 'documents_ref',
+                                    'label' => 'Tài liệu bị giới hạn',
+                                    'allowed' => false,
+                                    'can_download' => false,
+                                    'revoked' => false,
+                                ];
+                            } else {
+                                $attachments[] = [
+                                    'id' => $attId,
+                                    'source_type' => 'documents_ref',
+                                    'label' => $desc['title'].' (v'.$desc['version_no'].') · '.$desc['filename'],
+                                    'allowed' => true,
+                                    'can_download' => $docAccess->canDownloadVersion($viewerId, (string) $att->ext_record_id, $ver),
+                                    'revoked' => false,
+                                ];
+                            }
+                        }
+                    } else {
+                        $attachments[] = [
+                            'id' => $attId,
+                            'source_type' => 'local_upload',
+                            'label' => $revoked ? 'Tệp đã bị thu hồi quyền truy cập' : (string) $att->original_name,
+                            'allowed' => ! $revoked,
+                            'can_download' => ! $revoked,
+                            'revoked' => $revoked,
+                        ];
+                    }
+                }
+            }
+
+            return [
+                'id' => (int) $m->id,
+                'author_id' => (int) $m->author_id,
+                'author_name' => (string) ($memberNames[$m->author_id] ?? 'Cựu thành viên'),
+                'body' => $isRetracted ? '' : (string) $m->body,
+                'reply_to_id' => $m->reply_to_id !== null ? (int) $m->reply_to_id : null,
+                'status' => $m->status->value,
+                'retracted' => $isRetracted,
+                'edit_version' => (int) $m->edit_version,
+                'sent_at' => $m->sent_at?->toIso8601String(),
+                'attachments' => $attachments,
+            ];
+        })->values()->all();
+
+        return response()->json([
+            'channel' => [
+                'id' => (int) $c->id,
+                'name' => (string) $c->name,
+                'row_version' => (int) $c->row_version,
+                'archived' => $c->archived_at !== null,
+            ],
+            'channel_changed' => $sinceVersion !== null && (int) $c->row_version !== $sinceVersion,
+            'unread_total' => $unreadTotal,
+            'channel_unread' => $channelUnread,
+            'messages' => $messagesPayload,
+            'retracted_ids' => $retractedIds,
+        ]);
+    }
+
     public function archive(Request $r)
     {
         $r->validate(['channel' => 'required|integer', 'archived' => 'nullable|boolean', 'row_version' => 'nullable|integer|min:1']);
