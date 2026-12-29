@@ -148,7 +148,12 @@ blockquote{margin:6px 0;border-left:3px solid var(--accent);color:var(--muted);p
 @php($attRevokedForMe = in_array($file->id, $myRevokedAttachments ?? [], true))
 @php($attRevs = ($revocations[$file->id] ?? collect())->keyBy('user_id'))
 <div>
-@if($attRevokedForMe)<small class="danger">Tệp đã bị thu hồi quyền truy cập</small>
+@if($file->source_type->value === 'documents_ref')
+@php($dv = $docViews[$file->id] ?? ['allowed' => false, 'label' => 'Tài liệu bị giới hạn', 'can_download' => false])
+@if(!$dv['allowed'])<small class="danger">Tài liệu bị giới hạn</small>
+@elseif($dv['can_download'])<a href="/modules/discuss/attachments/{{ $file->id }}">↓ {{ $dv['label'] }}</a>
+@else<span>{{ $dv['label'] }}</span> <small class="hint">(chỉ xem)</small>@endif
+@elseif($attRevokedForMe)<small class="danger">Tệp đã bị thu hồi quyền truy cập</small>
 @else<a href="/modules/discuss/attachments/{{ $file->id }}">↓ {{ $file->original_name }}</a>@endif
 @if(!$isAllScope && $canManageAtt && count($members) > 1)
 <details><summary>Quyền tệp</summary>
@@ -191,7 +196,9 @@ blockquote{margin:6px 0;border-left:3px solid var(--accent);color:var(--muted);p
 <div class="row"><select name="mention" aria-label="Đề cập"><option value="">@ Đề cập</option>@foreach($members as $id=>$name)@if($id!=auth()->id())<option value="{{ $id }}">{{ $name }}</option>@endif @endforeach</select>
 <input class="grow" aria-label="Tệp đính kèm" type="file" accept=".txt,.pdf,.png,.jpg,.jpeg" name="attachment">
 <button class="primary">Gửi tin ↗</button></div>
-<small>PDF, TXT, PNG hoặc JPG · tối đa 10 MB</small></form>
+<div class="row" style="margin-top:8px"><input class="grow" name="document_code" maxlength="64" placeholder="Mã tài liệu Documents (tùy chọn)" aria-label="Mã tài liệu" value="{{ old('document_code') }}">
+<input type="number" min="1" name="document_version" placeholder="Phiên bản (tùy chọn)" aria-label="Phiên bản tài liệu" value="{{ old('document_version') }}"></div>
+<small>PDF, TXT, PNG hoặc JPG · tối đa 10 MB · Đính kèm tài liệu Documents không tự cấp quyền cho thành viên kênh</small></form>
 <script>
 const reply=document.querySelector('#reply'),cancel=document.querySelector('#cancel');
 document.querySelectorAll('[data-reply]').forEach(el=>el.onclick=()=>{

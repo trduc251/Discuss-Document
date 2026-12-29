@@ -12,9 +12,17 @@ use Modules\Discuss\Models\AttachmentRevocation;
 use Modules\Discuss\Models\Channel;
 use Modules\Discuss\Models\Message;
 use Modules\Discuss\Models\MessageAttachment;
+use Modules\Documents\Contracts\DocumentAccessContract;
 
 final class DiscussController
 {
+    private function docAccess(): ?DocumentAccessContract
+    {
+        return app()->bound(DocumentAccessContract::class)
+            ? app(DocumentAccessContract::class)
+            : null;
+    }
+
     private function joined()
     {
         return Channel::whereHas('members', fn ($q) => $q->where('user_id', auth()->id())->where('status', 'active'));
@@ -115,8 +123,35 @@ final class DiscussController
         $myRevokedAttachments = $attachmentIds ? DB::table('dsc_attachment_revocations')
             ->whereIn('attachment_id', $attachmentIds)->where('user_id', auth()->id())
             ->whereNull('reinstated_at')->pluck('attachment_id')->all() : [];
+        $docViews = [];
+        if ($messages) {
+            $access = $this->docAccess();
+            $viewerId = (int) auth()->id();
+            foreach ($messages->getCollection() as $m) {
+                foreach ($m->attachments as $att) {
+                    if ($att->source_type->value !== 'documents_ref') {
+                        continue;
+                    }
+                    if (in_array($att->id, $myRevokedAttachments, true) || ! $access || $att->ext_module !== 'documents' || ! $att->ext_record_id) {
+                        $docViews[$att->id] = ['allowed' => false, 'label' => 'Tài liệu bị giới hạn', 'can_download' => false];
+                        continue;
+                    }
+                    $ver = $att->ext_version_id !== null && $att->ext_version_id !== '' ? (int) $att->ext_version_id : null;
+                    $desc = $access->describe($viewerId, (string) $att->ext_record_id, $ver);
+                    if ($desc === null) {
+                        $docViews[$att->id] = ['allowed' => false, 'label' => 'Tài liệu bị giới hạn', 'can_download' => false];
+                    } else {
+                        $docViews[$att->id] = [
+                            'allowed' => true,
+                            'label' => $desc['title'].' (v'.$desc['version_no'].') · '.$desc['filename'],
+                            'can_download' => $access->canDownloadVersion($viewerId, (string) $att->ext_record_id, $ver),
+                        ];
+                    }
+                }
+            }
+        }
 
-        return view('discuss::workspace', compact('alerts', 'archiveAlert', 'channels', 'channel', 'isMuted', 'members', 'messages', 'mutedChannels', 'unread', 'revocations', 'myRevokedAttachments', 'scope', 'searchNames', 'searchActiveByChannel'));
+        return view('discuss::workspace', compact('alerts', 'archiveAlert', 'channels', 'channel', 'docViews', 'isMuted', 'members', 'messages', 'mutedChannels', 'unread', 'revocations', 'myRevokedAttachments', 'scope', 'searchNames', 'searchActiveByChannel'));
     }
 
     public function create(Request $r)
@@ -245,18 +280,47 @@ final class DiscussController
 
     public function send(Request $r)
     {
-        $r->validate(['body' => 'required|string|max:6000', 'request_id' => 'required|uuid',
-            'reply' => 'nullable|integer', 'mention' => 'nullable|integer',
-            'attachment' => 'nullable|file|max:10240|extensions:pdf,txt,png,jpg,jpeg|mimes:pdf,txt,png,jpg,jpeg']);
+        $r->validate([
+            'body' => 'required|string|max:6000',
+            'request_id' => 'required|uuid',
+            'reply' => 'nullable|integer',
+            'mention' => 'nullable|integer',
+            'attachment' => 'nullable|file|max:10240|extensions:pdf,txt,png,jpg,jpeg|mimes:pdf,txt,png,jpg,jpeg',
+            'document_code' => 'nullable|string|max:64',
+            'document_version' => 'nullable|integer|min:1',
+        ]);
         $path = null;
         try {
             return DB::transaction(function () use ($r, &$path) {
                 $c = $this->channel($r);
+                $docCode = $r->filled('document_code') ? trim((string) $r->input('document_code')) : null;
+                $docVer = $r->filled('document_version') ? $r->integer('document_version') : null;
                 $key = ['author_id' => auth()->id(), 'client_req_id' => $r->request_id];
                 if ($existing = $c->messages()->where($key)->first()) {
-                    abort_if($existing->body !== $r->body || $existing->reply_to_id != $r->reply, 409);
+                    $existingDoc = $existing->attachments()->where('source_type', 'documents_ref')->first();
+                    abort_if(
+                        $existing->body !== $r->body
+                        || $existing->reply_to_id != $r->reply
+                        || ($existingDoc?->ext_record_id ?? null) !== ($docCode !== '' ? $docCode : null)
+                        || ($docVer !== null && (int) ($existingDoc?->ext_version_id ?? 0) !== $docVer),
+                        409
+                    );
 
                     return $this->open($c->id);
+                }
+                if ($docVer !== null && ($docCode === null || $docCode === '')) {
+                    throw ValidationException::withMessages(['document_code' => 'Cần nhập mã tài liệu khi chọn phiên bản.']);
+                }
+                $docMeta = null;
+                if ($docCode !== null && $docCode !== '') {
+                    $access = $this->docAccess();
+                    if (! $access || ! $access->canDownloadVersion((int) auth()->id(), $docCode, $docVer)) {
+                        throw ValidationException::withMessages(['document_code' => 'Bạn không có quyền tải tài liệu này hoặc phân hệ Documents đang tắt.']);
+                    }
+                    $docMeta = $access->describe((int) auth()->id(), $docCode, $docVer);
+                    if (! $docMeta || ! isset($docMeta['version_no'], $docMeta['filename'])) {
+                        throw ValidationException::withMessages(['document_code' => 'Không thể xác định phiên bản tài liệu hợp lệ.']);
+                    }
                 }
                 $reply = $r->filled('reply') ? $c->messages()->where('status', '!=', 'retracted')->findOrFail($r->integer('reply')) : null;
                 $mention = $r->filled('mention') ? $c->members()->where('status', 'active')->where('user_id', $r->integer('mention'))->firstOrFail() : null;
@@ -268,6 +332,18 @@ final class DiscussController
                         'original_name' => Str::limit($file->getClientOriginalName(), 230), 'mime_type' => $file->getMimeType(),
                         'size_bytes' => $file->getSize(), 'sha256' => hash_file('sha256', $file->getRealPath()), 'uploaded_by' => auth()->id(), 'created_at' => now()]);
                 }
+                if ($docMeta !== null) {
+                    $m->attachments()->forceCreate([
+                        'source_type' => 'documents_ref',
+                        'channel_id' => $c->id,
+                        'ext_module' => 'documents',
+                        'ext_record_id' => (string) ($docMeta['code'] ?? $docCode),
+                        'ext_version_id' => (string) $docMeta['version_no'],
+                        'original_name' => Str::limit((string) $docMeta['filename'], 230),
+                        'uploaded_by' => auth()->id(),
+                        'created_at' => now(),
+                    ]);
+                }
                 if ($mention) {
                     $this->notify($c->id, $mention->user_id, 'mention', $m->id);
                 }
@@ -275,7 +351,12 @@ final class DiscussController
                     $c->members()->where('status', 'active')->where('user_id', $reply->author_id)->exists()) {
                     $this->notify($c->id, $reply->author_id, 'reply', $m->id);
                 }
-                $this->audit($c->id, 'send', ['message' => $m->id]);
+                $auditDetails = ['message' => $m->id];
+                if ($docMeta !== null) {
+                    $auditDetails['document_code'] = (string) ($docMeta['code'] ?? $docCode);
+                    $auditDetails['document_version'] = (int) $docMeta['version_no'];
+                }
+                $this->audit($c->id, 'send', $auditDetails);
                 $c->touch();
 
                 return $this->open($c->id);
@@ -308,14 +389,41 @@ final class DiscussController
 
     public function download(int $id)
     {
-        $a = DB::table('dsc_message_attachments')->where('id', $id)->where('source_type', 'local_upload')->firstOrFail();
+        $a = DB::table('dsc_message_attachments')->where('id', $id)->firstOrFail();
         $c = $this->joined()->findOrFail($a->channel_id);
         $c->messages()->where('status', '!=', 'retracted')->findOrFail($a->message_id);
-        abort_if(DB::table('dsc_attachment_revocations')->where(['attachment_id' => $id, 'user_id' => auth()->id()])
-            ->whereNull('reinstated_at')->exists(),404);
+        $isRevoked = DB::table('dsc_attachment_revocations')
+            ->where(['attachment_id' => $id, 'user_id' => auth()->id()])
+            ->whereNull('reinstated_at')
+            ->exists();
 
-        return Storage::disk('local')->download($a->storage_path,$a->original_name,
-            ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
+        if ($a->source_type === 'local_upload') {
+            abort_if($isRevoked, 404);
+
+            return Storage::disk('local')->download($a->storage_path, $a->original_name,
+                ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
+        }
+
+        if ($a->source_type === 'documents_ref') {
+            abort_if($isRevoked, 403, 'Tài liệu bị giới hạn');
+            abort_unless($a->ext_module === 'documents' && $a->ext_record_id, 403, 'Tài liệu bị giới hạn');
+            $access = $this->docAccess();
+            $ver = $a->ext_version_id !== null && $a->ext_version_id !== '' ? (int) $a->ext_version_id : null;
+            $file = $access ? $access->locateFile((int) auth()->id(), (string) $a->ext_record_id, $ver) : null;
+            abort_unless($file && ! empty($file['path']) && Storage::disk('local')->exists($file['path']), 403, 'Tài liệu bị giới hạn');
+
+            $headers = [
+                'Cache-Control' => 'private, no-store',
+                'X-Content-Type-Options' => 'nosniff',
+            ];
+            if (! empty($file['mime'])) {
+                $headers['Content-Type'] = (string) $file['mime'];
+            }
+
+            return Storage::disk('local')->download($file['path'], (string) ($file['filename'] ?? $a->original_name), $headers);
+        }
+
+        abort(404);
     }
 
     public function revokeAttachment(Request $r)
