@@ -10,6 +10,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Modules\Discuss\Models\AttachmentRevocation;
 use Modules\Discuss\Models\Channel;
+use Modules\Discuss\Models\Message;
 use Modules\Discuss\Models\MessageAttachment;
 
 final class DiscussController
@@ -49,16 +50,47 @@ final class DiscussController
 
     public function index(Request $r)
     {
-        $r->validate(['q' => 'nullable|string|max:150', 'from' => 'nullable|date_format:Y-m-d', 'to' => 'nullable|date_format:Y-m-d']);
+        $r->validate([
+            'q' => 'nullable|string|max:150',
+            'from' => 'nullable|date_format:Y-m-d',
+            'to' => 'nullable|date_format:Y-m-d',
+            'scope' => 'nullable|in:channel,all',
+        ]);
+        $scope = $r->input('scope', 'channel') === 'all' ? 'all' : 'channel';
+        $hasSearch = $r->filled('q') || $r->filled('from') || $r->filled('to');
         $channels = $this->joined()->orderByDesc('updated_at')->get();
         $channel = $r->has('channel') ? $channels->firstWhere('id', $r->integer('channel')) : $channels->first();
         abort_if($r->has('channel') && ! $channel, 404);
         $members = collect();
         $messages = null;
+        $searchNames = collect();
+        $searchActiveByChannel = collect();
         if ($channel) {
             $members = User::whereIn('id', $channel->members()->where('status', 'active')->select('user_id'))
                 ->orderBy('name')->pluck('name', 'id');
+        }
+        if ($scope === 'all') {
+            $channelIds = $channels->pluck('id');
+            $messages = Message::whereIn('channel_id', $channelIds)
+                ->with(['channel', 'attachments', 'replyTo'])
+                ->where('status', '!=', 'retracted')
+                ->when($r->filled('q'), fn ($q) => $q->where('body', 'like', '%'.$r->q.'%'))
+                ->when($r->filled('from'), fn ($q) => $q->whereDate('sent_at', '>=', $r->from))
+                ->when($r->filled('to'), fn ($q) => $q->whereDate('sent_at', '<=', $r->to))
+                ->latest('id')->simplePaginate(40)->withQueryString();
+            if ($channelIds->isNotEmpty()) {
+                $rows = DB::table('dsc_channel_members')
+                    ->whereIn('channel_id', $channelIds)
+                    ->where('status', 'active')
+                    ->get(['channel_id', 'user_id']);
+                $searchActiveByChannel = $rows->groupBy('channel_id')
+                    ->map(fn ($group) => $group->pluck('user_id')->all());
+                $searchNames = User::whereIn('id', $rows->pluck('user_id')->unique())
+                    ->pluck('name', 'id');
+            }
+        } elseif ($channel) {
             $messages = $channel->messages()->with(['attachments', 'replyTo'])
+                ->when($hasSearch, fn ($q) => $q->where('status', '!=', 'retracted'))
                 ->when($r->filled('q'), fn ($q) => $q->where('body', 'like', '%'.$r->q.'%'))
                 ->when($r->filled('from'), fn ($q) => $q->whereDate('sent_at', '>=', $r->from))
                 ->when($r->filled('to'), fn ($q) => $q->whereDate('sent_at', '<=', $r->to))
@@ -84,7 +116,7 @@ final class DiscussController
             ->whereIn('attachment_id', $attachmentIds)->where('user_id', auth()->id())
             ->whereNull('reinstated_at')->pluck('attachment_id')->all() : [];
 
-        return view('discuss::workspace', compact('alerts', 'archiveAlert', 'channels', 'channel', 'isMuted', 'members', 'messages', 'mutedChannels', 'unread', 'revocations', 'myRevokedAttachments'));
+        return view('discuss::workspace', compact('alerts', 'archiveAlert', 'channels', 'channel', 'isMuted', 'members', 'messages', 'mutedChannels', 'unread', 'revocations', 'myRevokedAttachments', 'scope', 'searchNames', 'searchActiveByChannel'));
     }
 
     public function create(Request $r)

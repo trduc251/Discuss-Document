@@ -112,20 +112,29 @@ blockquote{margin:6px 0;border-left:3px solid var(--accent);color:var(--muted);p
 <form action="/modules/discuss/read" method="post">@csrf<button name="channel" value="{{ $channel->id }}" class="quiet">Đánh dấu đã đọc · {{ $unread[$channel->id] }} thông báo</button></form>
 @endif
 <form class="row" style="margin-top:14px" method="get"><input type="hidden" name="channel" value="{{ $channel->id }}">
+<select name="scope" aria-label="Phạm vi tìm">
+<option value="channel" @selected(($scope ?? 'channel') === 'channel')>Kênh này</option>
+<option value="all" @selected(($scope ?? 'channel') === 'all')>Tất cả kênh</option>
+</select>
 <input class="grow" type="search" name="q" placeholder="Tìm tin nhắn" aria-label="Tìm tin" value="{{ request('q') }}">
 <input type="date" name="from" value="{{ request('from') }}" aria-label="Từ ngày">
 <input type="date" name="to" value="{{ request('to') }}" aria-label="Đến ngày">
 <button>Tìm</button><a href="?channel={{ $channel->id }}" class="hint">Đặt lại</a></form>
 </div>
 <div class="pad">
-<div class="spread"><small>{{ $messages->onFirstPage()?'Tin nhắn gần nhất':'Lịch sử kênh' }}</small>
+<div class="spread"><small>{{ ($scope ?? 'channel') === 'all' ? 'Kết quả tìm trên tất cả kênh đang tham gia' : ($messages->onFirstPage()?'Tin nhắn gần nhất':'Lịch sử kênh') }}</small>
 <div class="row">@if($messages->hasMorePages())<a href="{{ $messages->nextPageUrl() }}">← Cũ hơn</a>@endif
 @if($messages->previousPageUrl())<a href="{{ $messages->previousPageUrl() }}">Mới hơn →</a>@endif</div></div>
 @forelse($messages->getCollection()->reverse() as $m)
-@php($who = $members[$m->author_id] ?? 'Cựu thành viên')
+@php($isAllScope = ($scope ?? 'channel') === 'all')
+@php($who = $isAllScope ? (in_array($m->author_id, ($searchActiveByChannel[$m->channel_id] ?? []), true) ? ($searchNames[$m->author_id] ?? 'Cựu thành viên') : 'Cựu thành viên') : ($members[$m->author_id] ?? 'Cựu thành viên'))
+@php($msgChannel = $isAllScope ? $m->channel : $channel)
 <div class="msg" id="m{{ $m->id }}"><span class="avatar">{{ mb_strtoupper(mb_substr($who,0,1)) }}</span>
 <div style="min-width:0;flex:1"><div class="row"><b>{{ $who }}</b><time>{{ $m->sent_at->format('H:i · d/m/Y') }}</time>
-@if($m->status->value!=='retracted' && isset($alerts[$m->id]))
+@if($isAllScope && $msgChannel)
+<a class="tag" href="?channel={{ $msgChannel->id }}#m{{ $m->id }}"># {{ $msgChannel->name }}@if($msgChannel->archived_at) (Lưu trữ)@endif</a>
+@endif
+@if(!$isAllScope && $m->status->value!=='retracted' && isset($alerts[$m->id]))
 <span class="tag">{{ $alerts[$m->id]==='mention'?'Đã nhắc đến bạn':'Trả lời bạn' }}</span>
 @endif
 @if($m->edit_version>1 && $m->body)<small>Đã sửa</small>@endif
@@ -135,13 +144,13 @@ blockquote{margin:6px 0;border-left:3px solid var(--accent);color:var(--muted);p
 @if($m->replyTo)<blockquote>↳ {{ Str::limit($m->replyTo->body ?: 'Tin đã thu hồi',160) }}</blockquote>@endif
 <p class="text">{{ $m->body }}</p>
 @foreach($m->attachments as $file)
-@php($canManageAtt = $channel->owner_id == auth()->id() || $file->uploaded_by == auth()->id())
+@php($canManageAtt = $msgChannel && ($msgChannel->owner_id == auth()->id() || $file->uploaded_by == auth()->id()))
 @php($attRevokedForMe = in_array($file->id, $myRevokedAttachments ?? [], true))
 @php($attRevs = ($revocations[$file->id] ?? collect())->keyBy('user_id'))
 <div>
 @if($attRevokedForMe)<small class="danger">Tệp đã bị thu hồi quyền truy cập</small>
 @else<a href="/modules/discuss/attachments/{{ $file->id }}">↓ {{ $file->original_name }}</a>@endif
-@if($canManageAtt && count($members) > 1)
+@if(!$isAllScope && $canManageAtt && count($members) > 1)
 <details><summary>Quyền tệp</summary>
 <form method="post" action="/modules/discuss/attachments/revoke" class="row">@csrf
 <input type="hidden" name="channel" value="{{ $channel->id }}">
@@ -160,7 +169,7 @@ blockquote{margin:6px 0;border-left:3px solid var(--accent);color:var(--muted);p
 @endif
 </div>
 @endforeach
-@if(!$channel->archived_at)
+@if(!$isAllScope && !$channel->archived_at)
 <div class="row"><button class="quiet" type="button" data-reply="{{ $m->id }}" data-name="{{ $who }}">Trả lời</button>
 @if($m->author_id==auth()->id())
 <details class="grow"><summary>Chỉnh sửa</summary>
@@ -172,9 +181,9 @@ blockquote{margin:6px 0;border-left:3px solid var(--accent);color:var(--muted);p
 @endif
 @endif</div></div>
 @empty
-<div class="empty">{{ request()->hasAny(['q','from','to'])?'Không tìm thấy tin phù hợp.':'Chưa có tin nhắn. Hãy gửi lời chào đầu tiên.' }}</div>
+<div class="empty">{{ request()->hasAny(['q','from','to']) || ($scope ?? 'channel') === 'all' ? 'Không tìm thấy tin phù hợp.' : 'Chưa có tin nhắn. Hãy gửi lời chào đầu tiên.' }}</div>
 @endforelse
-@if(!$channel->archived_at)
+@if(($scope ?? 'channel') !== 'all' && !$channel->archived_at)
 <form class="panel" method="post" enctype="multipart/form-data" action="/modules/discuss/messages">@csrf
 <input type="hidden" name="channel" value="{{ $channel->id }}"><input type="hidden" name="request_id" value="{{ Str::uuid() }}">
 <input type="hidden" name="reply" id="reply"><button id="cancel" class="quiet" hidden type="button"></button>
@@ -190,7 +199,7 @@ document.querySelectorAll('[data-reply]').forEach(el=>el.onclick=()=>{
 });
 cancel.onclick=()=>{reply.value='';cancel.hidden=true};
 </script>
-@else<p class="hint">Kênh đang lưu trữ. Chỉ chủ kênh có thể mở lại.</p>@endif
+@elseif($channel->archived_at)<p class="hint">Kênh đang lưu trữ. Chỉ chủ kênh có thể mở lại.</p>@endif
 </div>
 @endif
 </section>
