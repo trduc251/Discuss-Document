@@ -65,11 +65,18 @@ final class DiscussController
                 ->latest('id')->simplePaginate(40)->withQueryString();
         }
         $unread = DB::table('dsc_notifications')->where('user_id', auth()->id())
-            ->whereIn('channel_id', $channels->pluck('id'))->whereNull('read_at')
+            ->whereIn('channel_id', $channels->pluck('id'))->whereNull('read_at')->where('muted', false)
             ->groupBy('channel_id')->selectRaw('channel_id,count(*) as total')->pluck('total', 'channel_id');
         $alerts = $channel ? DB::table('dsc_notifications')->where('user_id', auth()->id())
-            ->where('channel_id', $channel->id)->whereNull('read_at')->whereNotNull('message_id')
+            ->where('channel_id', $channel->id)->whereNull('read_at')->where('muted', false)->whereNotNull('message_id')
             ->pluck('kind', 'message_id') : collect();
+        $mutedChannels = DB::table('dsc_channel_members')->where('user_id', auth()->id())
+            ->where('status', 'active')->whereIn('channel_id', $channels->pluck('id'))
+            ->whereNotNull('muted_at')->pluck('channel_id')->all();
+        $isMuted = $channel && in_array($channel->id, $mutedChannels, true);
+        $archiveAlert = $channel && DB::table('dsc_notifications')->where('user_id', auth()->id())
+            ->where('channel_id', $channel->id)->where('kind', 'archive')
+            ->whereNull('read_at')->where('muted', false)->exists();
         $attachmentIds = $messages ? $messages->getCollection()->flatMap(fn ($m) => $m->attachments->pluck('id'))->all() : [];
         $revocations = $attachmentIds ? DB::table('dsc_attachment_revocations')
             ->whereIn('attachment_id', $attachmentIds)->get()->groupBy('attachment_id') : collect();
@@ -77,7 +84,7 @@ final class DiscussController
             ->whereIn('attachment_id', $attachmentIds)->where('user_id', auth()->id())
             ->whereNull('reinstated_at')->pluck('attachment_id')->all() : [];
 
-        return view('discuss::workspace', compact('alerts', 'channels', 'channel', 'members', 'messages', 'unread', 'revocations', 'myRevokedAttachments'));
+        return view('discuss::workspace', compact('alerts', 'archiveAlert', 'channels', 'channel', 'isMuted', 'members', 'messages', 'mutedChannels', 'unread', 'revocations', 'myRevokedAttachments'));
     }
 
     public function create(Request $r)
@@ -123,13 +130,39 @@ final class DiscussController
         });
     }
 
-    private function notify($channel, $user, $kind, $message = null): void
+    private function notify($channel, $user, $kind, $message = null, ?string $eventKey = null): void
     {
         if ($user == auth()->id()) {
             return;
         }
-        DB::table('dsc_notifications')->insert(['channel_id' => $channel, 'user_id' => $user, 'kind' => $kind,
-            'message_id' => $message, 'event_key' => $message ? "$kind:$message:$user" : (string) Str::uuid(), 'created_at' => now()]);
+        $muted = DB::table('dsc_channel_members')
+            ->where(['channel_id' => $channel, 'user_id' => $user, 'status' => 'active'])
+            ->whereNotNull('muted_at')
+            ->exists();
+        DB::table('dsc_notifications')->insertOrIgnore([
+            'channel_id' => $channel,
+            'user_id' => $user,
+            'kind' => $kind,
+            'message_id' => $message,
+            'event_key' => $eventKey ?? ($message ? "$kind:$message:$user" : (string) Str::uuid()),
+            'muted' => $muted,
+            'created_at' => now(),
+        ]);
+    }
+
+    public function mute(Request $r)
+    {
+        $r->validate(['channel' => 'required|integer', 'muted' => 'nullable|boolean']);
+
+        return DB::transaction(function () use ($r) {
+            $c = $this->channel($r, false, true);
+            $muted = $r->boolean('muted');
+            $member = $c->members()->where('user_id', auth()->id())->where('status', 'active')->lockForUpdate()->firstOrFail();
+            $member->forceFill(['muted_at' => $muted ? now() : null])->save();
+            $this->audit($c->id, $muted ? 'mute' : 'unmute', ['user' => auth()->id(), 'muted' => $muted]);
+
+            return $this->open($c->id);
+        });
     }
 
     public function read(Request $r)
@@ -146,9 +179,23 @@ final class DiscussController
         return DB::transaction(function () use ($r) {
             $c = $this->channel($r, true, true);
             $archived = $r->boolean('archived');
-            $c->forceFill(['status' => $archived ? 'archived' : 'active', 'archived_at' => $archived ? now() : null,
-                'archived_by' => $archived ? auth()->id() : null])->save();
-            $this->audit($c->id, $archived ? 'archive' : 'reopen');
+            $wasArchived = $c->archived_at !== null;
+            if ($wasArchived !== $archived) {
+                $nextVersion = $c->row_version + 1;
+                $c->forceFill([
+                    'status' => $archived ? 'archived' : 'active',
+                    'archived_at' => $archived ? now() : null,
+                    'archived_by' => $archived ? auth()->id() : null,
+                    'row_version' => $nextVersion,
+                ])->save();
+                if ($archived) {
+                    $recipientIds = $c->members()->where('status', 'active')->where('user_id', '!=', auth()->id())->pluck('user_id');
+                    foreach ($recipientIds as $recipientId) {
+                        $this->notify($c->id, $recipientId, 'archive', null, "archive:{$c->id}:{$nextVersion}:{$recipientId}");
+                    }
+                }
+                $this->audit($c->id, $archived ? 'archive' : 'reopen', ['row_version' => $nextVersion]);
+            }
 
             return $this->open($c->id);
         });

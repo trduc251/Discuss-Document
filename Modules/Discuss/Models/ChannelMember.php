@@ -31,6 +31,7 @@ class ChannelMember extends Model
             'status' => ChannelMemberStatus::class,
             'joined_at' => 'datetime',
             'removed_at' => 'datetime',
+            'muted_at' => 'datetime',
         ];
     }
 

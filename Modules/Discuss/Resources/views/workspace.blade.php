@@ -65,7 +65,7 @@ blockquote{margin:6px 0;border-left:3px solid var(--accent);color:var(--muted);p
 <div class="spread"><h2>Kênh của tôi</h2><span class="tag">{{ count($channels) }}</span></div>
 <hr>
 @foreach($channels as $c)
-<a class="item {{ $channel?->id==$c->id ? 'on':'' }}" href="?channel={{ $c->id }}"><span>#</span>{{ $c->name }} @if($c->archived_at)<small>Lưu trữ</small>@endif @if(isset($unread[$c->id]))<span class="count">{{ $unread[$c->id] }}</span>@endif</a>
+<a class="item {{ $channel?->id==$c->id ? 'on':'' }}" href="?channel={{ $c->id }}"><span>#</span>{{ $c->name }} @if($c->archived_at)<small>Lưu trữ</small>@endif @if(in_array($c->id, $mutedChannels ?? [], true))<small>Tắt nhắc</small>@endif @if(isset($unread[$c->id]))<span class="count">{{ $unread[$c->id] }}</span>@endif</a>
 @endforeach
 <details @if(!$channel) open @endif><summary>＋ Tạo kênh riêng</summary>
 <form action="/modules/discuss/channels" method="post" class="stack">@csrf
@@ -91,8 +91,10 @@ blockquote{margin:6px 0;border-left:3px solid var(--accent);color:var(--muted);p
 <button>Mời vào kênh</button></form>
 @endif
 </details>
+<hr><form action="/modules/discuss/mute" method="post">@csrf<input type="hidden" name="channel" value="{{ $channel->id }}">
+<button class="quiet" name="muted" value="{{ !empty($isMuted) ? 0 : 1 }}">{{ !empty($isMuted) ? 'Bật nhắc thông báo' : 'Tắt nhắc thông báo' }}</button></form>
 @if($owner)
-<hr><form action="/modules/discuss/archive" method="post">@csrf<input type="hidden" name="channel" value="{{ $channel->id }}">
+<form action="/modules/discuss/archive" method="post">@csrf<input type="hidden" name="channel" value="{{ $channel->id }}">
 <button class="quiet" name="archived" value="{{ $channel->archived_at?0:1 }}">{{ $channel->archived_at?'Mở lại kênh':'Lưu trữ kênh' }}</button></form>
 @endif
 @endif
@@ -104,6 +106,7 @@ blockquote{margin:6px 0;border-left:3px solid var(--accent);color:var(--muted);p
 <div class="pad line">
 <div class="spread"><h1># {{ $channel->name }}</h1><span class="tag">{{ $channel->archived_at?'Đã lưu trữ':'Riêng tư' }}</span></div>
 <p class="hint">{{ $channel->purpose }}</p>
+@if(!empty($archiveAlert))<div class="hint"><span class="tag">Thông báo lưu trữ kênh</span></div>@endif
 @if(isset($unread[$channel->id]))
 <form action="/modules/discuss/read" method="post">@csrf<button name="channel" value="{{ $channel->id }}" class="quiet">Đánh dấu đã đọc · {{ $unread[$channel->id] }} thông báo</button></form>
 @endif
