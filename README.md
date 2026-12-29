@@ -10,11 +10,11 @@ Hai phân hệ độc lập chạy trên ERP.Core. Repo nhóm chứa mã của h
 ## Chạy với ERP.Core
 
 1. Chuẩn bị bản sao phát triển của lõi có PHP 8.4, Laravel 13, dependency, khóa ứng dụng và cơ sở dữ liệu thử nghiệm. Đọc CUSTOMIZATION_GUIDE.md, AI_REQUIREMENTS_STANDARD.md và STUDENT_EXAMPLES.md tại thư mục lõi. Các liên kết đến tài liệu chung trong REQUIREMENTS.md được bố trí theo cây thư mục sau khi tích hợp.
-2. Sao lưu database và storage/app/private trước khi cập nhật. Đứng tại repo này, chạy lệnh đầu để kiểm tra. Thay đường dẫn ví dụ bằng thư mục có artisan. Lệnh thứ hai ghi các tệp của hai module khi không có xung đột.
+2. Sao lưu database và storage/app/private trước khi cập nhật. Mở bản Git của dự án (có `.git`), thay đường dẫn dưới đây bằng thư mục có artisan. Lệnh kiểm tra liệt kê các tệp sẽ thay đổi. Chỉ dùng `--apply` khi đã xem xong.
 
 ```powershell
 $core = 'C:\workspace\ERP-Local\PrivateCore\Runtime'
-php sync-erp.php $core
+php sync-erp.php $core --check
 php sync-erp.php $core --apply
 php tests/check.php $core
 ```
@@ -22,7 +22,14 @@ php tests/check.php $core
 Nếu PHP chưa có trong PATH và dùng bố trí máy hiện tại, thay php bằng `..\php\php.exe`. Kiểm thử dùng SQLite trong bộ nhớ. Tắt cache cấu hình của bản phát triển trước khi chạy.
 
 3. Trong thư mục lõi, kiểm tra migration đang chờ bằng `php artisan migrate:status`. Chạy `php artisan migrate` trên database phát triển và `php artisan permission:cache-reset`. Bật hai module, cấp quyền access Discuss và access Documents cho tài khoản thử tương ứng theo hướng dẫn của lõi.
-4. Chạy web theo cấu hình của lõi và worker `php artisan queue:work --queue=documents,examples,default`. Mở `/modules/discuss` và `/modules/documents` sau khi đăng nhập. Khởi động lại worker sau khi đổi mã.
+4. Tại repo Git, chạy `php tools/serve-erp.php $core` để đồng bộ, mở web trên [cổng 8080](http://127.0.0.1:8080) và khởi động worker. Đăng nhập rồi mở [Discuss](http://127.0.0.1:8080/modules/discuss) hoặc [Documents](http://127.0.0.1:8080/modules/documents). Nhấn Ctrl+C để dừng. Tùy chọn `--migrate` chạy thêm migration và đặt lại cache quyền một lần trước khi mở web.
+
+### Khi làm việc với Git
+
+- Xem đường dẫn, nhánh và commit ở dòng `[Git]`. Công cụ đọc cả tệp đã lưu chưa commit trong hai module. Mã từ GitHub chỉ có hiệu lực sau khi bạn cập nhật nhánh trên máy. Công cụ không tự pull, chuyển nhánh, commit hoặc push.
+- Trong khi web chạy, sau hai lần quét liên tiếp có cùng nội dung, tệp thay đổi được chép sang ERP.Core. Khi thấy thông báo hoàn tất, tải lại trang. Khi mã PHP ngoài Blade thay đổi, worker nhận lệnh khởi động lại sau khi hoàn tất công việc hiện tại. Worker cần dùng chung cache với lệnh Artisan, ví dụ `CACHE_STORE=database`.
+- Tắt máy chủ trước khi đổi nhánh hoặc cập nhật các migration. Khi lưu mã, công cụ không tự nâng cấp database. Nếu ERP.Core có chỉnh sửa riêng, hãy so sánh và giữ lại phần cần thiết trong repo trước khi khôi phục tệp đích. Không xoá `storage/app/dd-sync.json` để xử lý xung đột.
+- Chạy `php tests/sync.php` để kiểm tra đồng bộ trong thư mục tạm, không cần database hoặc bản ERP.Core.
 
 ## Quy ước
 
