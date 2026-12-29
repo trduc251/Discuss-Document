@@ -68,6 +68,9 @@ blockquote{margin:6px 0;border-left:3px solid var(--accent);color:var(--muted);p
 <main>
 <aside>
 <h2>Thư viện</h2>
+@if(app()->environment('local', 'testing'))
+<a class="item" href="/modules/documents/ai/demo">✦　Thử AI với tài liệu mẫu</a>
+@endif
 <a class="item {{ !request('scope')&&!$folder?'on':'' }}" href="/modules/documents">▤　Tất cả tài liệu</a>
 <a class="item {{ request('scope')==='shared'?'on':'' }}" href="?scope=shared">↗　Được chia sẻ với tôi</a>
 <a class="item {{ $archived?'on':'' }}" href="?scope=archived">◫　Đã lưu trữ</a>
@@ -158,6 +161,9 @@ $walk('');
 <small>Xem trước an toàn ({{ $renderedPreview!==null ? 'Markdown đã lọc XSS & chặn ảnh ngoài' : 'văn bản gốc' }}), tối đa 16.000 ký tự mỗi bản.</small>
 @else<p class="hint">{{ $selected->render_error ?: 'Đang xử lý văn bản. Tải lại trang sau vài giây.' }}</p>@endif
 </div>
+@if(app()->environment('local', 'testing') && $owner && $preview !== null && $document->status->value === 'active' && $document->current_version_id == $selected->id)
+<a class="btn primary" href="/modules/documents/ai/{{ $document->id }}">✦ Phân loại và trích thông tin</a>
+@endif
 <h2>Lịch sử phiên bản</h2>
 @foreach($versions as $v)
 <div class="spread line" style="padding:12px 0">

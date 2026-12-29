@@ -1,5 +1,7 @@
 # AI cho Discuss
 
+[Chạy bản mẫu cục bộ](../../README.md#chạy-thử-ai-cục-bộ) để kiểm tra hai tác vụ Discuss bằng LexRank và quy tắc tiếng Việt. Kết quả mẫu chỉ dùng để minh họa luồng nghiệp vụ.
+
 > **Trạng thái: `CHƯA ĐẠT / chưa có dữ liệu & model huấn luyện thật` (`G0: chưa chốt`, `G1–G4: chưa đạt`).**
 > Thư mục này mới chứa **bộ chuẩn kỹ thuật G0/G1/G2** để triển khai hai tác vụ theo `AI_REQUIREMENTS_STANDARD.md` (v2.0) và mục 13 của [Modules/Discuss/REQUIREMENTS.md](../../Modules/Discuss/REQUIREMENTS.md). Chưa có dataset đã duyệt, chưa có mã huấn luyện, chưa có checkpoint hay kết quả đo.
 

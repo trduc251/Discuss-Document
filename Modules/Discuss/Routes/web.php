@@ -2,9 +2,20 @@
 
 use App\Training\Routes as ExampleRoutes;
 use Illuminate\Support\Facades\Route;
+use Modules\Discuss\Http\Controllers\AiController;
 use Modules\Discuss\Http\Controllers\DiscussController as Workspace;
 
 ExampleRoutes::register('Discuss', 'discuss');
+
+Route::prefix('modules/discuss/ai')->name('modules.discuss.ai.')
+    ->middleware(['auth', 'can:access Discuss', 'cache.headers:no_store;private'])
+    ->controller(AiController::class)->group(function () {
+        Route::get('/demo', 'demo')->name('demo');
+        Route::post('/demo', 'demo')->name('sample');
+        Route::get('/{id}', 'show')->whereNumber('id')->name('show');
+        Route::post('/{id}', 'run')->whereNumber('id')->name('run');
+        Route::post('/{id}/review', 'review')->whereNumber('id')->name('review');
+    });
 
 Route::prefix('modules/discuss')->name('modules.discuss.')
     ->middleware(['auth', 'can:access Discuss', 'cache.headers:no_store;private'])

@@ -63,6 +63,9 @@ blockquote{margin:6px 0;border-left:3px solid var(--accent);color:var(--muted);p
 <main>
 <aside>
 <div class="spread"><h2>Kênh của tôi</h2><span class="tag">{{ count($channels) }}</span></div>
+@if(app()->environment('local', 'testing'))
+<a class="item" href="/modules/discuss/ai/demo"><span>✦</span>Thử AI với hội thoại mẫu</a>
+@endif
 <a class="item {{ ($scope ?? 'channel') === 'notifications' ? 'on' : '' }}" href="?scope=notifications"><span>!</span>Thông báo @if(($unreadTotal ?? 0) > 0)<span class="count" id="sidebar-unread-total">{{ $unreadTotal }}</span>@endif</a>
 <hr>
 @foreach($channels as $c)
@@ -163,6 +166,9 @@ blockquote{margin:6px 0;border-left:3px solid var(--accent);color:var(--muted);p
 <div class="pad line">
 <div class="spread"><h1># {{ $channel->name }}</h1><span class="tag">{{ $channel->archived_at?'Đã lưu trữ':'Riêng tư' }}</span></div>
 <p class="hint">{{ $channel->purpose }}</p>
+@if(app()->environment('local', 'testing') && !$channel->archived_at)
+<a class="tag" href="/modules/discuss/ai/{{ $channel->id }}">✦ Tóm tắt kênh và tìm việc cần làm</a>
+@endif
 @if(!empty($archiveAlert))<div class="hint"><span class="tag">Thông báo lưu trữ kênh</span></div>@endif
 @if(isset($unread[$channel->id]))
 <form action="/modules/discuss/read" method="post">@csrf<button name="channel" value="{{ $channel->id }}" class="quiet">Đánh dấu đã đọc · {{ $unread[$channel->id] }} thông báo</button></form>

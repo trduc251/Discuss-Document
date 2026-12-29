@@ -7,7 +7,27 @@ Hai phân hệ độc lập chạy trên ERP.Core. Repo nhóm chứa mã của h
 | Discuss | [Modules/Discuss](Modules/Discuss) | [Kênh và tin nhắn](docs/Discuss/README.md) | [Mở tệp](prototypes/Discuss/discuss_prototype.html) | [Hai tác vụ (`CHƯA ĐẠT`)](AI/Discuss/README.md) |
 | Documents | [Modules/Documents](Modules/Documents) | [Thư mục và phiên bản](docs/Documents/README.md) | [Mở tệp](prototypes/Documents/documents_web_app.html) | [Hai tác vụ (`CHƯA ĐẠT`)](AI/Documents/README.md) |
 
-## Trạng thái hiện tại (nhánh `feat/full-baseline`)
+## Chạy thử AI cục bộ
+
+Trên Windows, mở [Demo-AI.cmd](Demo-AI.cmd) ở thư mục repo, giữ cửa sổ lệnh mở và truy cập [Discuss](http://127.0.0.1:8088/modules/discuss/ai/demo) hoặc [Documents](http://127.0.0.1:8088/modules/documents/ai/demo). Nhấn `Ctrl+C` để dừng. Dùng PHP 8.4 có mbstring và thư viện Composer của ERP.Core. Nếu vị trí lõi khác mặc định, đặt biến môi trường `ERP_CORE` trỏ tới thư mục chứa `vendor/autoload.php`.
+
+Máy chủ mẫu chỉ lắng nghe trên máy này. Nó dùng mã của nhánh hiện tại và thư viện Laravel, không khởi động ERP, không yêu cầu tài khoản, migration, worker hay API key. Chỉ nhập văn bản minh họa. Nội dung mẫu do nhóm tự nhập không được ghi vào bảng nghiệp vụ hay dùng để huấn luyện.
+
+1. Trong **Discuss**, đổi 16h thành 18h trong lời nhận việc của Chi, bấm **Phân tích lại** và chọn mã tin để đối chiếu. Mẫu **Chưa thống nhất** cho thấy cách xử lý câu hỏi và phủ định.
+2. Trong **Documents**, chọn **Hợp đồng**, sửa ngày ký thành 31/02/2026 rồi chạy lại. Trường ngày sẽ bị bỏ qua kèm cảnh báo. Chọn số dòng để kiểm tra từng giá trị.
+
+| Tác vụ | Cách chạy thử | Giới hạn |
+|---|---|---|
+| DSC-AI-01 | LexRank trên TF-IDF chọn tối đa 5 tin, gắn nhãn và dẫn nguồn | Đọc 40 tin đầu trong mẫu hoặc 40 tin gần nhất của kênh, bỏ tin thu hồi/xóa |
+| DSC-AI-02 | Nhận diện yêu cầu, lời nhận việc, thay đổi qua trả lời, hoàn thành, hủy | Chỉ suy ra người nhận khi tự cam kết. Hạn cần cả giờ và ngày theo giờ Việt Nam |
+| DOC-AI-01 | So khớp tiêu đề, từ khóa và tên thư mục theo 4 loại | Nhiều loại hoặc quá ít dấu hiệu thì không kết luận. Chỉ đề xuất một thư mục khi khớp duy nhất |
+| DOC-AI-02 | Hóa đơn, hợp đồng, biên bản và đơn mua hàng. Trích số hiệu, ngày, tiền VND, trường lặp và dòng nguồn | Mỗi dòng một cặp tên và giá trị. Dùng tối đa 16.000 ký tự văn bản. Chưa đọc PDF hoặc ảnh quét |
+
+Trong ERP.Core ở môi trường `local` hoặc `testing`, đăng nhập với quyền tương ứng rồi mở thanh bên để thử mẫu. Muốn lưu đánh giá, chọn kênh đang tham gia hoặc tài liệu đang hoạt động do mình sở hữu có bản xem trước hiện hành (TXT, Markdown hoặc DOCX). Chọn nút ✦ rồi **Phân tích ngay**. Worker hàng đợi `default` xử lý hai tác vụ sau khi giao dịch hoàn tất.
+
+Kết quả riêng theo tài khoản và nội dung. Tác vụ kiểm tra lại quyền và phiên bản khi chạy, hiển thị và duyệt. Chấp nhận hoặc từ chối ghi quyết định và nhật ký. Hệ thống không gửi tin, tạo nhiệm vụ, di chuyển tệp, đổi ACL hay ghi đè metadata. Các đề xuất có thể chứa trích đoạn nguồn trong bảng AI, kể cả khi kết quả cũ bị ẩn. Chỉ dùng dữ liệu được phép thử nghiệm.
+
+## Trạng thái hiện tại
 
 ### Đã triển khai ở mức baseline & mở rộng nghiệp vụ
 - **Luồng lõi MF-01..05 (nền `164ee4d`):**
@@ -48,6 +68,7 @@ Nếu PHP chưa có trong PATH và dùng bố trí máy hiện tại, thay `php`
   4. `php tests/discuss_core.php $core` — S1..S5 (`documents_ref`, thu hồi file, tắt nhắc/thông báo lưu trữ, `row_version`, `scope=all`).
   5. `php tests/documents_extended.php $core` — E1..E4 (Safe Markdown, DOCX, share links, metadata, role ACL/contributor, LIKE escaping, audit).
   6. `php tests/discuss_extended.php $core` — C1..C4 (`ChannelAccessService`, `moderator`, notifications center, polling JSON, `sha256`, LIKE escaping, audit).
+  7. `php tests/ai_demo.php $core` — mẫu tự sửa, nguồn trích dẫn, hàng đợi, kiểm tra quyền, chống lặp và duyệt đề xuất.
 
 3. Trong thư mục lõi, kiểm tra migration đang chờ bằng `php artisan migrate:status`. Chạy `php artisan migrate` trên database phát triển và `php artisan permission:cache-reset`. Bật hai module, cấp quyền `access Discuss` và `access Documents` cho tài khoản thử tương ứng theo hướng dẫn của lõi.
 4. Tại repo Git, chạy `php tools/serve-erp.php $core` để đồng bộ, mở web trên [cổng 8080](http://127.0.0.1:8080) và khởi động worker. Đăng nhập rồi mở [Discuss](http://127.0.0.1:8080/modules/discuss) hoặc [Documents](http://127.0.0.1:8080/modules/documents). Nhấn `Ctrl+C` để dừng. Tùy chọn `--migrate` chạy thêm migration và đặt lại cache quyền một lần trước khi mở web.

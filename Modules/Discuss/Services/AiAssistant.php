@@ -1,0 +1,161 @@
+<?php
+
+namespace Modules\Discuss\Services;
+
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Modules\Discuss\Enums\AiTaskCode;
+use Modules\Discuss\Jobs\AnalyzeSnapshot;
+use Modules\Discuss\Models\AiJob;
+
+final class AiAssistant
+{
+    public function sample(string $text): array
+    {
+        $messages = $names = [];
+        $sent = now()->toDateTimeString();
+        foreach (explode("\n", $text) as $line) {
+            $body = trim($line);
+            if ($body === '') {
+                continue;
+            }
+            $name = 'Bạn';
+            if (preg_match('/^([\p{L}\p{M} \d_.-]{1,40}):\s+(.+)$/u', $body, $match)) {
+                $name = trim($match[1]);
+                $body = $match[2];
+            }
+            $names[$name] ??= count($names) + 1;
+            $messages[] = (object) ['id' => count($messages) + 1, 'author_id' => $names[$name],
+                'sent_at' => $sent, 'body' => $body, 'reply_to_id' => null];
+            if (count($messages) === 40) {
+                break;
+            }
+        }
+
+        return ['messages' => $messages, 'names' => array_flip($names), 'active' => array_values($names)];
+    }
+
+    public function snapshot(int $id, int $userId, bool $lock = false): ?array
+    {
+        if (! app()->environment('local', 'testing') || ! User::find($userId)?->can('access Discuss')
+            || ! (DB::table('system_modules')->where('code', 'Discuss')->value('enabled') ?? true)) {
+            return null;
+        }
+        $channel = app(ChannelAccessService::class)->joinedChannelsQuery($userId)
+            ->whereNull('archived_at')->where('status', 'active')
+            ->when($lock, fn ($query) => $query->lockForUpdate())->find($id);
+        if (! $channel) {
+            return null;
+        }
+        $members = DB::table('dsc_channel_members')->where('channel_id', $id)
+            ->where('status', 'active')->orderBy('user_id')->get(['user_id', 'role', 'joined_at']);
+        $active = $members->pluck('user_id')->map(fn ($id) => (int) $id)->all();
+        if (! in_array($userId, $active, true)) {
+            return null;
+        }
+        $messages = DB::table('dsc_messages')->where('channel_id', $id)->whereNull('deleted_at')
+            ->whereIn('status', ['sent', 'edited'])->orderByDesc('id')->limit(40)
+            ->get(['id', 'body', 'author_id', 'reply_to_id', 'sent_at', 'edit_version'])->reverse()->values()->all();
+        $names = User::whereIn('id', $active)->pluck('name', 'id')->all();
+        $hash = hash('sha256', json_encode([ThreadAnalyzer::VERSION, $channel->row_version, $members, $messages], JSON_THROW_ON_ERROR));
+
+        return compact('messages', 'names', 'active', 'hash') + ['title' => '# '.$channel->name];
+    }
+
+    public function analyze(array $source, AiTaskCode $task): array
+    {
+        $analyzer = new ThreadAnalyzer;
+        $items = $task === AiTaskCode::Summary ? $analyzer->summarize($source['messages'])
+            : $analyzer->actions($source['messages'], $source['active']);
+
+        return $items ? ['items' => $items] : ['reason' => $task === AiTaskCode::Summary
+            ? 'Chưa có nội dung đáng kể để tóm tắt.' : 'Chưa tìm thấy lời đề nghị hoặc cam kết rõ ràng.'];
+    }
+
+    private function saveProposals(AiJob $job, array $output): void
+    {
+        if ($job->task_code === AiTaskCode::ActionExtraction) {
+            foreach ($output['items'] as $action) {
+                $job->actionDrafts()->forceCreate(['channel_id' => $job->channel_id] + $action);
+            }
+        }
+    }
+
+    public function enqueue(int $id, int $userId): void
+    {
+        DB::transaction(function () use ($id, $userId) {
+            $source = $this->snapshot($id, $userId, true);
+            abort_unless($source, 404);
+            foreach (AiTaskCode::cases() as $task) {
+                $key = hash('sha256', implode('|', [$task->value, $id, $userId, $source['hash']]));
+                $job = AiJob::where('idempotency_key', $key)->first();
+                if ($job && ! in_array($job->status->value, ['failed', 'expired'], true)) {
+                    continue;
+                }
+                $job ??= new AiJob;
+                $job->forceFill([
+                    'channel_id' => $id, 'requested_by' => $userId, 'task_code' => $task,
+                    'cutoff_at' => now(),
+                    'idempotency_key' => $key, 'input_snapshot_hash' => $source['hash'],
+                    'status' => 'queued', 'model_version' => ThreadAnalyzer::VERSION,
+                    'error_message' => null, 'started_at' => null, 'finished_at' => null,
+                ])->save();
+                AnalyzeSnapshot::dispatch($job->id)->afterCommit();
+            }
+        });
+    }
+
+    public function process(int $jobId): void
+    {
+        DB::transaction(function () use ($jobId) {
+            $job = AiJob::find($jobId);
+            if (! $job || $job->status->value !== 'queued') {
+                return;
+            }
+            // Same lock order as review and enqueue. Queue payloads contain only an ID.
+            $source = $this->snapshot($job->channel_id, $job->requested_by, true);
+            $job = AiJob::lockForUpdate()->find($jobId);
+            if (! $job || $job->status->value !== 'queued') {
+                return;
+            }
+            if (! $source || $source['hash'] !== $job->input_snapshot_hash) {
+                $job->forceFill(['status' => 'expired', 'finished_at' => now()])->save();
+
+                return;
+            }
+            $job->forceFill(['started_at' => now(), 'status' => 'running'])->save();
+            $output = $this->analyze($source, $job->task_code);
+            if (! isset($output['reason'])) {
+                $this->saveProposals($job, $output);
+            }
+            $job->forceFill(['status' => isset($output['reason']) ? 'abstained' : 'proposed',
+                'finished_at' => now(), 'output_payload' => $output])->save();
+        });
+    }
+
+    public function review(int $id, int $userId, array $data): void
+    {
+        DB::transaction(function () use ($id, $userId, $data) {
+            $source = $this->snapshot($id, $userId, true);
+            abort_unless($source, 404);
+            $job = AiJob::where('channel_id', $id)->where('requested_by', $userId)
+                ->lockForUpdate()->findOrFail($data['job']);
+            abort_unless($job->status->value === 'proposed' && $job->input_snapshot_hash === $source['hash'], 409);
+            $decision = ['decided_by' => $userId, 'decision_status' => $data['decision'],
+                'decision_reason' => $data['reason'] ?? null, 'decided_at' => now()->toDateTimeString()];
+            if ($job->task_code === AiTaskCode::Summary) {
+                abort_if(isset($job->output_payload['decision_status']) || isset($data['draft']), 409);
+                $job->forceFill(['output_payload' => $job->output_payload + $decision])->save();
+            } else {
+                $proposal = $job->actionDrafts()->lockForUpdate()->findOrFail($data['draft'] ?? 0);
+                abort_unless($proposal->decision_status->value === 'pending', 409);
+                $proposal->forceFill($decision)->save();
+            }
+            DB::table('dsc_audit_logs')->insert([
+                'actor_id' => $userId, 'entity_type' => 'channel', 'entity_id' => $id, 'created_at' => now(),
+                'action' => 'ai_review', 'after_state' => json_encode(['job' => $job->id,
+                    'proposal' => $proposal->id ?? null, 'decision' => $data['decision']], JSON_THROW_ON_ERROR),
+            ]);
+        });
+    }
+}

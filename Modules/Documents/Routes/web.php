@@ -2,9 +2,20 @@
 
 use App\Training\Routes as ExampleRoutes;
 use Illuminate\Support\Facades\Route;
+use Modules\Documents\Http\Controllers\AiController;
 use Modules\Documents\Http\Controllers\DocumentsController as Workspace;
 
 ExampleRoutes::register('Documents', 'documents');
+
+Route::prefix('modules/documents/ai')->name('modules.documents.ai.')
+    ->middleware(['auth', 'can:access Documents', 'cache.headers:no_store;private'])
+    ->controller(AiController::class)->group(function () {
+        Route::get('/demo', 'demo')->name('demo');
+        Route::post('/demo', 'demo')->name('sample');
+        Route::get('/{id}', 'show')->whereNumber('id')->name('show');
+        Route::post('/{id}', 'run')->whereNumber('id')->name('run');
+        Route::post('/{id}/review', 'review')->whereNumber('id')->name('review');
+    });
 
 Route::prefix('modules/documents')->name('modules.documents.')
     ->middleware(['auth', 'can:access Documents', 'cache.headers:no_store;private'])
