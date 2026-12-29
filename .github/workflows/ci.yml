@@ -1,0 +1,109 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - feat/*
+      - fix/*
+  pull_request:
+    branches:
+      - main
+      - feat/*
+      - fix/*
+
+permissions:
+  contents: read
+
+# Các bộ kiểm thử tích hợp dưới đây cần bản ERP.Core riêng (không có trên GitHub runner)
+# nên được chạy cục bộ theo hướng dẫn trong README.md:
+#   - tests/check.php
+#   - tests/hardening.php
+#   - tests/documents_core.php
+#   - tests/discuss_core.php
+#   - tests/documents_extended.php
+#   - tests/discuss_extended.php
+
+jobs:
+  checks:
+    name: Syntax, JSON, Sync & Boundary
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup PHP 8.4
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mbstring, zip, xml, sqlite3, pdo_sqlite, curl, intl
+          coverage: none
+
+      - name: Lint PHP files (Modules, tools, tests, sync-erp.php)
+        shell: bash
+        run: |
+          set -euo pipefail
+          count=0
+          failed=0
+          while IFS= read -r -d '' file; do
+            count=$((count + 1))
+            if ! php -l "$file"; then
+              failed=1
+            fi
+          done < <(find Modules tools tests -type f -name '*.php' -print0)
+          count=$((count + 1))
+          if ! php -l sync-erp.php; then
+            failed=1
+          fi
+          echo "Checked ${count} PHP files."
+          exit "$failed"
+
+      - name: Validate JSON files (Modules/*/Examples/*.json, AI/**/*.json)
+        shell: bash
+        run: |
+          set -euo pipefail
+          php -r '
+            $files = [];
+            foreach (glob("Modules/*/Examples/*.json") ?: [] as $f) {
+                $files[] = $f;
+            }
+            $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator("AI", FilesystemIterator::SKIP_DOTS));
+            foreach ($it as $info) {
+                if ($info->isFile() && strtolower($info->getExtension()) === "json") {
+                    $files[] = $info->getPathname();
+                }
+            }
+            sort($files);
+            if ($files === []) {
+                fwrite(STDERR, "No JSON files found to validate.\n");
+                exit(1);
+            }
+            $failed = false;
+            foreach ($files as $file) {
+                $raw = file_get_contents($file);
+                try {
+                    json_decode($raw === false ? "" : $raw, true, 512, JSON_THROW_ON_ERROR);
+                    echo "OK  {$file}\n";
+                } catch (Throwable $e) {
+                    fwrite(STDERR, "ERR {$file}: {$e->getMessage()}\n");
+                    $failed = true;
+                }
+            }
+            echo "Validated " . count($files) . " JSON files.\n";
+            exit($failed ? 1 : 0);
+          '
+
+      - name: Run standalone sync tests (tests/sync.php)
+        run: php tests/sync.php
+
+      - name: Check Discuss module boundary
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Chỉ quét mã nguồn *.php (bao gồm *.blade.php) để tránh bắt nhầm ghi chú quy ước trong CUSTOMIZATION.md.
+          if grep -rnF -e 'doc_' -e 'Modules\Documents\Models\' --include='*.php' Modules/Discuss; then
+            echo "::error::Modules/Discuss PHP code must not reference doc_* tables or Modules\\Documents\\Models\\* directly. Use DocumentAccessContract instead."
+            exit 1
+          fi
+          echo "OK  No forbidden cross-module references in Modules/Discuss PHP files."
