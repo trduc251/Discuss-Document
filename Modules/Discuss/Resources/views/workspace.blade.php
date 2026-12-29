@@ -461,6 +461,20 @@ cancel.onclick=()=>{reply.value='';cancel.hidden=true};
 })();
 </script>
 @endif
+@if(($scope ?? 'channel') === 'channel' && $channel && !empty($isOwner))
+<hr><details class="panel"><summary>Nhật ký kênh (chỉ chủ kênh)</summary>
+@forelse($auditLogs ?? [] as $log)
+<div style="padding:8px 0;border-bottom:1px solid #edf0f4">
+<div class="row"><span class="tag">{{ $log->action }}</span><b>{{ $auditActors[$log->actor_id] ?? ($log->actor_id ? '#'.$log->actor_id : 'Hệ thống') }}</b><small>{{ $log->entity_type }} #{{ $log->entity_id }}</small><time>{{ $log->created_at }}</time></div>
+@if($log->reason)<div class="hint">Lý do: {{ $log->reason }}</div>@endif
+@if($log->before_state)<div class="hint">Trước: {{ $log->before_state }}</div>@endif
+@if($log->after_state)<div class="hint">Sau: {{ $log->after_state }}</div>@endif
+</div>
+@empty
+<p class="hint">Chưa có nhật ký nào.</p>
+@endforelse
+</details>
+@endif
 </div>
 @endif
 </section>

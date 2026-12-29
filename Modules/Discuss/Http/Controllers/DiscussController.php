@@ -5,6 +5,7 @@ namespace Modules\Discuss\Http\Controllers;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -39,6 +40,11 @@ final class DiscussController
         abort_if(! $allowArchived && $c->archived_at !== null, 409, 'Kênh đã lưu trữ');
 
         return $c;
+    }
+
+    private function likePattern(string $term): string
+    {
+        return '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $term).'%';
     }
 
     private function audit($id, $action, $details = [], ?string $reason = null, ?array $before = null, string $entityType = 'channel'): void
@@ -172,7 +178,7 @@ final class DiscussController
             $messages = Message::whereIn('channel_id', $channelIds)
                 ->with(['channel', 'attachments', 'replyTo'])
                 ->where('status', '!=', 'retracted')
-                ->when($r->filled('q'), fn ($q) => $q->where('body', 'like', '%'.$r->q.'%'))
+                ->when($r->filled('q'), fn ($q) => $q->whereRaw("body LIKE ? ESCAPE '!'", [$this->likePattern((string) $r->q)]))
                 ->when($r->filled('from'), fn ($q) => $q->whereDate('sent_at', '>=', $r->from))
                 ->when($r->filled('to'), fn ($q) => $q->whereDate('sent_at', '<=', $r->to))
                 ->latest('id')->simplePaginate(40)->withQueryString();
@@ -189,7 +195,7 @@ final class DiscussController
         } elseif ($channel) {
             $messages = $channel->messages()->with(['attachments', 'replyTo'])
                 ->when($hasSearch, fn ($q) => $q->where('status', '!=', 'retracted'))
-                ->when($r->filled('q'), fn ($q) => $q->where('body', 'like', '%'.$r->q.'%'))
+                ->when($r->filled('q'), fn ($q) => $q->whereRaw("body LIKE ? ESCAPE '!'", [$this->likePattern((string) $r->q)]))
                 ->when($r->filled('from'), fn ($q) => $q->whereDate('sent_at', '>=', $r->from))
                 ->when($r->filled('to'), fn ($q) => $q->whereDate('sent_at', '<=', $r->to))
                 ->latest('id')->simplePaginate(40)->withQueryString();
@@ -244,7 +250,29 @@ final class DiscussController
             }
         }
 
-        return view('discuss::workspace', compact('alerts', 'archiveAlert', 'canInvite', 'channels', 'channel', 'docViews', 'isModerator', 'isMuted', 'isOwner', 'manageableAttachmentIds', 'memberRoles', 'members', 'messages', 'mutedChannels', 'notificationItems', 'removableMemberIds', 'unread', 'unreadTotal', 'revocations', 'myRevokedAttachments', 'scope', 'searchNames', 'searchActiveByChannel'));
+        $auditLogs = collect();
+        $auditActors = collect();
+        if ($scope === 'channel' && $channel && $this->access->canViewAudit($channel, $viewerId)) {
+            $channelAttachmentIds = DB::table('dsc_message_attachments')
+                ->where('channel_id', $channel->id)
+                ->pluck('id');
+            $auditLogs = DB::table('dsc_audit_logs')
+                ->where(function ($q) use ($channel, $channelAttachmentIds) {
+                    $q->where(fn ($sub) => $sub->where('entity_type', 'channel')->where('entity_id', $channel->id));
+                    if ($channelAttachmentIds->isNotEmpty()) {
+                        $q->orWhere(fn ($sub) => $sub->where('entity_type', 'attachment')->whereIn('entity_id', $channelAttachmentIds));
+                    }
+                })
+                ->orderByDesc('id')
+                ->limit(30)
+                ->get();
+            $actorIds = $auditLogs->pluck('actor_id')->filter()->unique()->values();
+            if ($actorIds->isNotEmpty()) {
+                $auditActors = User::whereIn('id', $actorIds)->pluck('name', 'id');
+            }
+        }
+
+        return view('discuss::workspace', compact('alerts', 'archiveAlert', 'auditActors', 'auditLogs', 'canInvite', 'channels', 'channel', 'docViews', 'isModerator', 'isMuted', 'isOwner', 'manageableAttachmentIds', 'memberRoles', 'members', 'messages', 'mutedChannels', 'notificationItems', 'removableMemberIds', 'unread', 'unreadTotal', 'revocations', 'myRevokedAttachments', 'scope', 'searchNames', 'searchActiveByChannel'));
     }
 
     public function create(Request $r)
@@ -751,6 +779,23 @@ final class DiscussController
 
         if ($a->source_type === 'local_upload') {
             abort_if($isRevoked, 404);
+            abort_unless($a->storage_path && Storage::disk('local')->exists($a->storage_path), 404, 'Tệp không tồn tại.');
+            $fullPath = Storage::disk('local')->path($a->storage_path);
+            $actualHash = is_file($fullPath) ? hash_file('sha256', $fullPath) : false;
+            if ($actualHash === false || ! $a->sha256 || ! hash_equals(strtolower((string) $a->sha256), strtolower($actualHash))) {
+                Log::warning('Discuss local attachment SHA-256 mismatch', [
+                    'attachment_id' => $a->id,
+                    'channel_id' => $a->channel_id,
+                    'user_id' => auth()->id(),
+                ]);
+                $this->audit($a->id, 'attachment_integrity_failed', [
+                    'channel' => (int) $a->channel_id,
+                    'attachment' => (int) $a->id,
+                    'expected_sha256' => $a->sha256,
+                    'actual_sha256' => $actualHash ?: null,
+                ], 'SHA-256 mismatch on download', null, 'attachment');
+                abort(409, 'Tệp đính kèm không còn nguyên vẹn.');
+            }
 
             return Storage::disk('local')->download($a->storage_path, $a->original_name,
                 ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
