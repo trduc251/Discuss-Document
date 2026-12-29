@@ -66,13 +66,15 @@ final class DiscussController
             'q' => 'nullable|string|max:150',
             'from' => 'nullable|date_format:Y-m-d',
             'to' => 'nullable|date_format:Y-m-d',
-            'scope' => 'nullable|in:channel,all',
+            'scope' => 'nullable|in:channel,all,notifications',
         ]);
-        $scope = $r->input('scope', 'channel') === 'all' ? 'all' : 'channel';
+        $scope = in_array($r->input('scope'), ['all', 'notifications'], true) ? $r->input('scope') : 'channel';
         $hasSearch = $r->filled('q') || $r->filled('from') || $r->filled('to');
         $channels = $this->joined()->orderByDesc('updated_at')->get();
-        $channel = $r->has('channel') ? $channels->firstWhere('id', $r->integer('channel')) : $channels->first();
-        abort_if($r->has('channel') && ! $channel, 404);
+        $channel = $scope === 'notifications'
+            ? null
+            : ($r->has('channel') ? $channels->firstWhere('id', $r->integer('channel')) : $channels->first());
+        abort_if($scope !== 'notifications' && $r->has('channel') && ! $channel, 404);
         $viewerId = (int) auth()->id();
         $members = collect();
         $memberRoles = [];
@@ -101,7 +103,71 @@ final class DiscussController
             $isModerator = $this->access->isModerator($channel, $viewerId);
             $canInvite = $this->access->canInviteMembers($channel, $viewerId);
         }
-        if ($scope === 'all') {
+        $notificationItems = [];
+        if ($scope === 'notifications') {
+            $activeChannelMap = $channels->keyBy('id');
+            $activeChannelIds = $activeChannelMap->keys()->map(fn ($id) => (int) $id)->all();
+            $rawNotifications = DB::table('dsc_notifications')
+                ->where('user_id', $viewerId)
+                ->orderByDesc('id')
+                ->limit(50)
+                ->get();
+            $accessibleMsgIds = $rawNotifications
+                ->filter(fn ($n) => $n->message_id !== null && in_array((int) $n->channel_id, $activeChannelIds, true))
+                ->pluck('message_id')
+                ->map(fn ($id) => (int) $id)
+                ->unique()
+                ->values()
+                ->all();
+            $accessibleMessages = ($accessibleMsgIds && $activeChannelIds)
+                ? DB::table('dsc_messages')
+                    ->whereIn('id', $accessibleMsgIds)
+                    ->whereIn('channel_id', $activeChannelIds)
+                    ->whereNull('deleted_at')
+                    ->get(['id', 'channel_id', 'body', 'status'])
+                    ->keyBy('id')
+                : collect();
+            $notificationItems = $rawNotifications->map(function ($ntf) use ($activeChannelMap, $accessibleMessages) {
+                $chId = (int) $ntf->channel_id;
+                $ch = $activeChannelMap->get($chId);
+                if (! $ch) {
+                    return [
+                        'id' => (int) $ntf->id,
+                        'kind' => (string) $ntf->kind,
+                        'created_at' => $ntf->created_at,
+                        'muted' => (bool) $ntf->muted,
+                        'read_at' => $ntf->read_at,
+                        'has_access' => false,
+                        'channel_label' => 'Kênh không còn quyền truy cập',
+                        'snippet' => null,
+                        'link' => null,
+                    ];
+                }
+                $snippet = null;
+                $link = '?channel='.$chId;
+                if ($ntf->message_id !== null) {
+                    $msg = $accessibleMessages->get((int) $ntf->message_id);
+                    if ($msg && (int) $msg->channel_id === $chId) {
+                        $snippet = $msg->status === 'retracted'
+                            ? 'Tin nhắn đã được thu hồi'
+                            : Str::limit((string) $msg->body, 140);
+                        $link .= '#m'.(int) $msg->id;
+                    }
+                }
+
+                return [
+                    'id' => (int) $ntf->id,
+                    'kind' => (string) $ntf->kind,
+                    'created_at' => $ntf->created_at,
+                    'muted' => (bool) $ntf->muted,
+                    'read_at' => $ntf->read_at,
+                    'has_access' => true,
+                    'channel_label' => '# '.$ch->name,
+                    'snippet' => $snippet,
+                    'link' => $link,
+                ];
+            })->all();
+        } elseif ($scope === 'all') {
             $channelIds = $channels->pluck('id');
             $messages = Message::whereIn('channel_id', $channelIds)
                 ->with(['channel', 'attachments', 'replyTo'])
@@ -128,9 +194,10 @@ final class DiscussController
                 ->when($r->filled('to'), fn ($q) => $q->whereDate('sent_at', '<=', $r->to))
                 ->latest('id')->simplePaginate(40)->withQueryString();
         }
-        $unread = DB::table('dsc_notifications')->where('user_id', auth()->id())
+        $unread = DB::table('dsc_notifications')->where('user_id', $viewerId)
             ->whereIn('channel_id', $channels->pluck('id'))->whereNull('read_at')->where('muted', false)
             ->groupBy('channel_id')->selectRaw('channel_id,count(*) as total')->pluck('total', 'channel_id');
+        $unreadTotal = (int) $unread->sum();
         $alerts = $channel ? DB::table('dsc_notifications')->where('user_id', auth()->id())
             ->where('channel_id', $channel->id)->whereNull('read_at')->where('muted', false)->whereNotNull('message_id')
             ->pluck('kind', 'message_id') : collect();
@@ -177,7 +244,7 @@ final class DiscussController
             }
         }
 
-        return view('discuss::workspace', compact('alerts', 'archiveAlert', 'canInvite', 'channels', 'channel', 'docViews', 'isModerator', 'isMuted', 'isOwner', 'manageableAttachmentIds', 'memberRoles', 'members', 'messages', 'mutedChannels', 'removableMemberIds', 'unread', 'revocations', 'myRevokedAttachments', 'scope', 'searchNames', 'searchActiveByChannel'));
+        return view('discuss::workspace', compact('alerts', 'archiveAlert', 'canInvite', 'channels', 'channel', 'docViews', 'isModerator', 'isMuted', 'isOwner', 'manageableAttachmentIds', 'memberRoles', 'members', 'messages', 'mutedChannels', 'notificationItems', 'removableMemberIds', 'unread', 'unreadTotal', 'revocations', 'myRevokedAttachments', 'scope', 'searchNames', 'searchActiveByChannel'));
     }
 
     public function create(Request $r)
@@ -359,6 +426,39 @@ final class DiscussController
             ->whereNull('read_at')->update(['read_at' => now()]);
 
         return $this->open($c->id);
+    }
+
+    public function readNotification(Request $r)
+    {
+        $r->validate([
+            'notification' => 'nullable|integer|min:1',
+            'all' => 'nullable|boolean',
+        ]);
+        $userId = (int) auth()->id();
+        if ($r->boolean('all')) {
+            DB::table('dsc_notifications')
+                ->where('user_id', $userId)
+                ->whereNull('read_at')
+                ->update(['read_at' => now()]);
+        } elseif ($r->filled('notification')) {
+            $id = $r->integer('notification');
+            $row = DB::table('dsc_notifications')
+                ->where('id', $id)
+                ->where('user_id', $userId)
+                ->first();
+            abort_if(! $row, 404);
+            if ($row->read_at === null) {
+                DB::table('dsc_notifications')
+                    ->where('id', $id)
+                    ->where('user_id', $userId)
+                    ->whereNull('read_at')
+                    ->update(['read_at' => now()]);
+            }
+        } else {
+            throw ValidationException::withMessages(['notification' => 'Chọn thông báo hoặc chọn đánh dấu tất cả.']);
+        }
+
+        return to_route('modules.discuss.index', ['scope' => 'notifications']);
     }
 
     public function archive(Request $r)

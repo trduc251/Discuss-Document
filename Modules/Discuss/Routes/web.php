@@ -21,4 +21,5 @@ Route::prefix('modules/discuss')->name('modules.discuss.')
         Route::post('/attachments/revoke', 'revokeAttachment')->name('attachments.revoke');
         Route::post('/mute', 'mute')->name('mute');
         Route::post('/read', 'read')->name('read');
+        Route::post('/notifications/read', 'readNotification')->name('notifications.read');
     });

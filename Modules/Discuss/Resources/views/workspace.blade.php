@@ -63,9 +63,10 @@ blockquote{margin:6px 0;border-left:3px solid var(--accent);color:var(--muted);p
 <main>
 <aside>
 <div class="spread"><h2>Kênh của tôi</h2><span class="tag">{{ count($channels) }}</span></div>
+<a class="item {{ ($scope ?? 'channel') === 'notifications' ? 'on' : '' }}" href="?scope=notifications"><span>!</span>Thông báo @if(($unreadTotal ?? 0) > 0)<span class="count" id="sidebar-unread-total">{{ $unreadTotal }}</span>@endif</a>
 <hr>
 @foreach($channels as $c)
-<a class="item {{ $channel?->id==$c->id ? 'on':'' }}" href="?channel={{ $c->id }}"><span>#</span>{{ $c->name }} @if($c->archived_at)<small>Lưu trữ</small>@endif @if(in_array($c->id, $mutedChannels ?? [], true))<small>Tắt nhắc</small>@endif @if(isset($unread[$c->id]))<span class="count">{{ $unread[$c->id] }}</span>@endif</a>
+<a class="item {{ ($scope ?? 'channel') !== 'notifications' && $channel?->id==$c->id ? 'on':'' }}" href="?channel={{ $c->id }}"><span>#</span>{{ $c->name }} @if($c->archived_at)<small>Lưu trữ</small>@endif @if(in_array($c->id, $mutedChannels ?? [], true))<small>Tắt nhắc</small>@endif @if(isset($unread[$c->id]))<span class="count">{{ $unread[$c->id] }}</span>@endif</a>
 @endforeach
 <details @if(!$channel) open @endif><summary>＋ Tạo kênh riêng</summary>
 <form action="/modules/discuss/channels" method="post" class="stack">@csrf
@@ -117,7 +118,46 @@ blockquote{margin:6px 0;border-left:3px solid var(--accent);color:var(--muted);p
 @endif
 </aside>
 <section>
-@if(!$channel)
+@if(($scope ?? 'channel') === 'notifications')
+<div class="pad line">
+<div class="spread"><h1>Thông báo</h1>
+<div class="row">
+<span class="tag">{{ $unreadTotal ?? 0 }} chưa đọc</span>
+@if(count($notificationItems ?? []) > 0)
+<form action="/modules/discuss/notifications/read" method="post">@csrf<button class="quiet" name="all" value="1">Đánh dấu tất cả đã đọc</button></form>
+@endif
+</div></div>
+<p class="hint">Hiển thị tối đa 50 thông báo mới nhất. Thông báo từ kênh đã rời hoặc bị gỡ sẽ được che nội dung.</p>
+</div>
+<div class="pad">
+@php($kindLabels = ['mention' => 'Đề cập', 'reply' => 'Trả lời', 'channel_invite' => 'Mời vào kênh', 'archive' => 'Lưu trữ kênh', 'ai_ready' => 'AI sẵn sàng'])
+@forelse($notificationItems ?? [] as $item)
+<div class="msg">
+<div style="min-width:0;flex:1">
+<div class="row">
+<span class="tag">{{ $kindLabels[$item['kind']] ?? $item['kind'] }}</span>
+<b>{{ $item['channel_label'] }}</b>
+<time>{{ $item['created_at'] }}</time>
+@if($item['muted'])<small>Tắt nhắc</small>@endif
+@if($item['read_at'])<small>Đã đọc</small>@else<span class="tag">Chưa đọc</span>@endif
+</div>
+@if($item['has_access'] && $item['snippet'])
+<p class="text">{{ $item['snippet'] }}</p>
+@endif
+<div class="row" style="margin-top:6px">
+@if($item['has_access'] && $item['link'])
+<a href="{{ $item['link'] }}">Mở kênh</a>
+@endif
+@if(!$item['read_at'])
+<form action="/modules/discuss/notifications/read" method="post">@csrf<button class="quiet" name="notification" value="{{ $item['id'] }}">Đánh dấu đã đọc</button></form>
+@endif
+</div>
+</div></div>
+@empty
+<div class="empty">Chưa có thông báo nào.</div>
+@endforelse
+</div>
+@elseif(!$channel)
 <div class="empty"><div class="mark">#</div><h2>Bắt đầu một cuộc thảo luận</h2><p>Tạo kênh riêng rồi mời thành viên bằng email của họ.</p></div>
 @else
 <div class="pad line">
