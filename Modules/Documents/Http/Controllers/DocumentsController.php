@@ -88,6 +88,82 @@ final class DocumentsController
         return to_route('modules.documents.index', ['document' => $id]);
     }
 
+    private function escapeLike(string $value): string
+    {
+        return str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $value);
+    }
+
+    /**
+     * Parse optional grant actions, defaulting to ['view', 'download'] for backwards compatibility.
+     *
+     * @return list<string>
+     */
+    private function parseGrantActions(mixed $raw): array
+    {
+        if ($raw === null || $raw === '' || $raw === []) {
+            return ['view', 'download'];
+        }
+
+        if (is_string($raw)) {
+            $parsed = array_values(array_filter(array_map('trim', explode(',', $raw)), fn ($v) => $v !== ''));
+        } elseif (is_array($raw)) {
+            $parsed = [];
+            foreach ($raw as $item) {
+                if (! is_string($item)) {
+                    throw ValidationException::withMessages(['actions' => 'Quyền truy cập phải là view, download hoặc upload.']);
+                }
+                $trimmed = trim($item);
+                if ($trimmed !== '') {
+                    $parsed[] = $trimmed;
+                }
+            }
+        } else {
+            throw ValidationException::withMessages(['actions' => 'Quyền truy cập không hợp lệ.']);
+        }
+
+        $allowed = ['view', 'download', 'upload'];
+        $actions = array_values(array_unique($parsed));
+        if ($actions === [] || array_diff($actions, $allowed) !== []) {
+            throw ValidationException::withMessages(['actions' => 'Quyền truy cập chỉ hỗ trợ view, download, upload.']);
+        }
+
+        $ordered = [];
+        foreach ($allowed as $a) {
+            if (in_array($a, $actions, true)) {
+                $ordered[] = $a;
+            }
+        }
+
+        return $ordered;
+    }
+
+    private function formatGrantRows(iterable $grants): \Illuminate\Support\Collection
+    {
+        $grantList = collect($grants);
+        $userIds = $grantList
+            ->filter(fn ($g) => $g->subject_type->value === 'user')
+            ->pluck('subject_id')
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values();
+        $emails = $userIds->isNotEmpty()
+            ? User::whereIn('id', $userIds)->pluck('email', 'id')
+            : collect();
+
+        return $grantList->map(function ($g) use ($emails) {
+            $type = $g->subject_type->value;
+            $sid = (string) $g->subject_id;
+            $label = $type === 'user' ? ($emails->get((int) $sid) ?? ('User #'.$sid)) : ('Vai trò: '.$sid);
+
+            return [
+                'subject_type' => $type,
+                'subject_id' => $sid,
+                'label' => $label,
+                'actions' => is_array($g->actions_json) ? $g->actions_json : [],
+            ];
+        })->values();
+    }
+
     private function preview($version): ?string
     {
         if (! $version || ! $version->markdown_path || $version->render_status->value !== 'ready') {
@@ -114,8 +190,11 @@ final class DocumentsController
         $folder = $r->filled('folder') ? ($folders->get($r->integer('folder')) ?? $sharedFolders->get($r->integer('folder'))) : null;
         abort_if($r->filled('folder') && ! $folder, 404);
         $folderOwner = $folder && (int) $folder->owner_id === $userId;
+        $folderGrantRows = $folderOwner
+            ? $this->formatGrantRows($this->access->activeGrants('folder')->where('resource_id', $folder->id)->orderBy('subject_type')->orderBy('subject_id')->get())
+            : collect();
         $folderShared = $folderOwner
-            ? User::whereIn('id', $this->access->activeGrants('folder')->where('resource_id', $folder->id)->pluck('subject_id'))->pluck('email', 'id')
+            ? User::whereIn('id', $this->access->activeGrants('folder', 'user')->where('resource_id', $folder->id)->pluck('subject_id'))->pluck('email', 'id')
             : collect();
         $archived = $r->scope === 'archived';
         $trashed = $r->scope === 'trash';
@@ -126,7 +205,7 @@ final class DocumentsController
                 : $this->visible());
         $documents = $query->with('currentVersion')->when($r->scope === 'shared', fn ($q) => $q->where('owner_id', '!=', $userId))
             ->when($folder, fn ($q) => $q->where('folder_id', $folder->id))
-            ->when($r->filled('q'), fn ($q) => $q->where('title', 'like', '%'.$r->q.'%'))
+            ->when($r->filled('q'), fn ($q) => $q->whereRaw("title LIKE ? ESCAPE '!'", ['%'.$this->escapeLike((string) $r->q).'%']))
             ->latest('updated_at')->simplePaginate(30)->withQueryString();
         $document = $r->filled('document') ? $this->visible()->findOrFail($r->integer('document')) : null;
         $versions = $document ? $document->versions()->latest('version_no')->get()->keyBy('id') : collect();
@@ -142,7 +221,14 @@ final class DocumentsController
             ? $this->markdown->render($compare)
             : null;
         $owner = $document && (int) $document->owner_id === $userId;
-        $shared = $owner ? User::whereIn('id', $this->grants()->where('resource_id', $document->id)->pluck('subject_id'))->pluck('email', 'id') : collect();
+        $canUpload = $document && $this->access->canUploadVersion($userId, (int) $document->id);
+        $docGrantRows = $owner
+            ? $this->formatGrantRows($this->grants()->where('resource_id', $document->id)->orderBy('subject_type')->orderBy('subject_id')->get())
+            : collect();
+        $shared = $owner ? User::whereIn('id', $this->access->activeGrants('document', 'user')->where('resource_id', $document->id)->pluck('subject_id'))->pluck('email', 'id') : collect();
+        $availableRoles = ($owner || $folderOwner)
+            ? DB::table('roles')->where('guard_name', 'web')->orderBy('name')->pluck('name')
+            : collect();
         $shareLinks = $owner
             ? $document->shareLinks()
                 ->select(['id', 'document_id', 'version_id', 'allowed_actions', 'expires_at', 'revoked_at', 'created_by', 'created_at'])
@@ -160,8 +246,19 @@ final class DocumentsController
             : collect();
         $activeSchemas = $owner ? MetadataSchema::where('is_active', true)->orderBy('name')->get() : collect();
         $allSchemas = $owner ? MetadataSchema::orderByDesc('is_active')->orderBy('name')->get() : collect();
+        $auditLogs = $owner
+            ? DB::table('doc_audit_logs')
+                ->where('entity_type', 'document')
+                ->where('entity_id', $document->id)
+                ->orderByDesc('id')
+                ->limit(30)
+                ->get()
+            : collect();
+        $auditActors = $auditLogs->isNotEmpty()
+            ? User::whereIn('id', $auditLogs->pluck('actor_id')->filter()->unique())->pluck('email', 'id')
+            : collect();
 
-        return view('documents::workspace', compact('folders', 'sharedFolders', 'folder', 'folderOwner', 'folderShared', 'documents', 'document', 'versions', 'selected', 'preview', 'compare', 'renderedPreview', 'renderedCompare', 'owner', 'shared', 'shareLinks', 'metadataValues', 'activeSchemas', 'allSchemas', 'archived', 'trashed'));
+        return view('documents::workspace', compact('folders', 'sharedFolders', 'folder', 'folderOwner', 'folderShared', 'folderGrantRows', 'documents', 'document', 'versions', 'selected', 'preview', 'compare', 'renderedPreview', 'renderedCompare', 'owner', 'canUpload', 'shared', 'docGrantRows', 'availableRoles', 'shareLinks', 'metadataValues', 'activeSchemas', 'allSchemas', 'auditLogs', 'auditActors', 'archived', 'trashed'));
     }
 
     public function folder(Request $r)
@@ -193,46 +290,75 @@ final class DocumentsController
     {
         $r->validate([
             'folder' => 'required|integer',
-            'email' => 'required_without:revoke|email',
+            'subject_type' => 'nullable|in:user,role',
+            'email' => 'nullable|email',
+            'role' => 'nullable|string|max:64',
+            'actions' => 'nullable',
             'revoke' => 'nullable|integer',
+            'revoke_subject_type' => 'nullable|in:user,role',
+            'revoke_subject_id' => 'nullable|string|max:64',
             'row_version' => 'nullable|integer',
         ]);
 
         return DB::transaction(function () use ($r) {
             $folder = $this->folders()->lockForUpdate()->findOrFail($r->integer('folder'));
             $this->assertRowVersion($r, $folder);
-            if ($r->filled('revoke')) {
-                $uid = $r->integer('revoke');
-                $this->access->activeGrants('folder')
-                    ->where(['resource_id' => $folder->id, 'subject_id' => (string) $uid])
+            if ($r->filled('revoke') || ($r->filled('revoke_subject_type') && $r->filled('revoke_subject_id'))) {
+                $subType = $r->filled('revoke_subject_type') ? (string) $r->input('revoke_subject_type') : 'user';
+                $subId = $r->filled('revoke_subject_id') ? (string) $r->input('revoke_subject_id') : (string) $r->integer('revoke');
+                $this->access->activeGrants('folder', $subType)
+                    ->where(['resource_id' => $folder->id, 'subject_id' => $subId])
                     ->firstOrFail()
                     ->forceFill(['revoked_at' => now()])
                     ->save();
                 $folder->forceFill(['row_version' => (int) $folder->row_version + 1])->save();
-                $this->audit('folder', $folder->id, 'revoke', ['user' => $uid]);
+                $this->audit('folder', $folder->id, 'revoke', [
+                    'subject_type' => $subType,
+                    'subject_id' => $subId,
+                    'user' => $subType === 'user' ? (int) $subId : null,
+                ]);
             } else {
-                $user = User::where('email', $r->email)->first();
-                if (! $user || (int) $user->id === (int) auth()->id() || ! $user->can('access Documents')) {
-                    throw ValidationException::withMessages(['email' => 'Chọn tài khoản khác có quyền Documents.']);
+                $subType = (string) ($r->input('subject_type') ?: 'user');
+                $actions = $this->parseGrantActions($r->input('actions'));
+                if ($subType === 'role') {
+                    $roleName = trim((string) $r->input('role'));
+                    if ($roleName === '' || ! DB::table('roles')->where('name', $roleName)->where('guard_name', 'web')->exists()) {
+                        throw ValidationException::withMessages(['role' => 'Vai trò không tồn tại.']);
+                    }
+                    $subId = $roleName;
+                } else {
+                    if (! $r->filled('email')) {
+                        throw ValidationException::withMessages(['email' => 'Vui lòng nhập email tài khoản Documents.']);
+                    }
+                    $user = User::where('email', $r->email)->first();
+                    if (! $user || (int) $user->id === (int) auth()->id() || ! $user->can('access Documents')) {
+                        throw ValidationException::withMessages(['email' => 'Chọn tài khoản khác có quyền Documents.']);
+                    }
+                    $subId = (string) $user->id;
                 }
                 $perm = Permission::where([
                     'resource_type' => 'folder',
                     'resource_id' => $folder->id,
-                    'subject_type' => 'user',
-                    'subject_id' => (string) $user->id,
+                    'subject_type' => $subType,
+                    'subject_id' => $subId,
                 ])->first() ?? new Permission;
                 $perm->forceFill([
                     'resource_type' => 'folder',
                     'resource_id' => $folder->id,
-                    'subject_type' => 'user',
-                    'subject_id' => (string) $user->id,
-                    'actions_json' => ['view', 'download'],
+                    'subject_type' => $subType,
+                    'subject_id' => $subId,
+                    'actions_json' => $actions,
                     'granted_by' => auth()->id(),
                     'expires_at' => null,
                     'revoked_at' => null,
                 ])->save();
                 $folder->forceFill(['row_version' => (int) $folder->row_version + 1])->save();
-                $this->audit('folder', $folder->id, 'share', ['user' => $user->id]);
+                $this->audit('folder', $folder->id, 'share', [
+                    'subject_type' => $subType,
+                    'subject_id' => $subId,
+                    'actions' => $actions,
+                    'user' => $subType === 'user' ? (int) $subId : null,
+                ]);
             }
 
             return to_route('modules.documents.index', ['folder' => $folder->id]);
@@ -258,12 +384,12 @@ final class DocumentsController
                 $this->assertRowVersion($r, $doc);
                 abort_unless($target && $tree->has($doc->folder_id), 404);
                 $beforeFolderId = (int) $doc->folder_id;
-                $beforeUsers = $this->access->effectiveUserIdsForDocument($doc, $beforeFolderId);
-                $afterUsers = $this->access->effectiveUserIdsForDocument($doc, (int) $target->id);
-                $added = array_diff($afterUsers, $beforeUsers);
+                $beforeGrants = $this->access->effectiveGrantTuplesForDocument($doc, $beforeFolderId);
+                $afterGrants = $this->access->effectiveGrantTuplesForDocument($doc, (int) $target->id);
+                $added = array_diff($afterGrants, $beforeGrants);
                 if ($added !== [] && ! $r->boolean('confirm_acl')) {
                     throw ValidationException::withMessages([
-                        'confirm_acl' => 'Di chuyển tài liệu làm mở rộng quyền truy cập cho người dùng mới. Vui lòng xác nhận (confirm_acl=1).',
+                        'confirm_acl' => 'Di chuyển tài liệu làm mở rộng quyền truy cập (người dùng/vai trò/quyền mới). Vui lòng xác nhận (confirm_acl=1).',
                     ]);
                 }
                 $doc->forceFill(['folder_id' => $target->id, 'row_version' => (int) $doc->row_version + 1])->save();
@@ -271,8 +397,8 @@ final class DocumentsController
                     'document',
                     $doc->id,
                     'move',
-                    ['folder_id' => (int) $target->id, 'effective_users' => $afterUsers, 'confirm_acl' => $r->boolean('confirm_acl')],
-                    ['folder_id' => $beforeFolderId, 'effective_users' => $beforeUsers]
+                    ['folder_id' => (int) $target->id, 'effective_grants' => $afterGrants, 'confirm_acl' => $r->boolean('confirm_acl')],
+                    ['folder_id' => $beforeFolderId, 'effective_grants' => $beforeGrants]
                 );
 
                 return $this->open($doc->id);
@@ -292,15 +418,15 @@ final class DocumentsController
             }
             $beforeParentId = $folder->parent_id ? (int) $folder->parent_id : null;
             $beforeInherited = $folder->inherit_acl
-                ? $this->access->inheritedUserIdsFromParent($beforeParentId, (int) auth()->id())
+                ? $this->access->inheritedGrantTuplesFromParent($beforeParentId, (int) auth()->id())
                 : [];
             $afterInherited = $folder->inherit_acl
-                ? $this->access->inheritedUserIdsFromParent($target?->id ? (int) $target->id : null, (int) auth()->id())
+                ? $this->access->inheritedGrantTuplesFromParent($target?->id ? (int) $target->id : null, (int) auth()->id())
                 : [];
             $added = array_diff($afterInherited, $beforeInherited);
             if ($added !== [] && ! $r->boolean('confirm_acl')) {
                 throw ValidationException::withMessages([
-                    'confirm_acl' => 'Di chuyển thư mục làm mở rộng quyền kế thừa cho người dùng mới. Vui lòng xác nhận (confirm_acl=1).',
+                    'confirm_acl' => 'Di chuyển thư mục làm mở rộng quyền kế thừa (người dùng/vai trò/quyền mới). Vui lòng xác nhận (confirm_acl=1).',
                 ]);
             }
             $folder->forceFill([
@@ -320,8 +446,8 @@ final class DocumentsController
                 'folder',
                 $folder->id,
                 'move',
-                ['parent_id' => $target?->id, 'inherited_users' => $afterInherited, 'confirm_acl' => $r->boolean('confirm_acl')],
-                ['parent_id' => $beforeParentId, 'inherited_users' => $beforeInherited]
+                ['parent_id' => $target?->id, 'inherited_grants' => $afterInherited, 'confirm_acl' => $r->boolean('confirm_acl')],
+                ['parent_id' => $beforeParentId, 'inherited_grants' => $beforeInherited]
             );
 
             return to_route('modules.documents.index', ['folder' => $folder->id]);
@@ -350,7 +476,11 @@ final class DocumentsController
         try {
             $v = DB::transaction(function () use ($r, $file, $hash, $ext, $mime, &$path) {
                 $folder = ! $r->filled('document') ? $this->folders()->lockForUpdate()->findOrFail($r->integer('folder')) : null;
-                $doc = ! $folder ? $this->owned($r) : null;
+                $doc = null;
+                if (! $folder) {
+                    $doc = Document::where('status', 'active')->lockForUpdate()->findOrFail($r->integer('document'));
+                    abort_unless($this->access->canUploadVersion((int) auth()->id(), (int) $doc->id), 404);
+                }
                 $old = DocumentVersion::where(['created_by' => auth()->id(), 'client_req_id' => $r->request_id])->first();
                 if ($old) {
                     abort_if($old->sha256 !== $hash || ($doc && $old->document_id != $doc->id) ||
@@ -376,7 +506,10 @@ final class DocumentsController
                     'render_error' => $extractable ? null : $nonExtractableMessage,
                     'change_note' => $r->note, 'created_at' => now(), 'created_by' => auth()->id(), 'client_req_id' => $r->request_id]);
                 $doc->forceFill(['current_version_id' => $v->id, 'row_version' => ($doc->row_version ?? 1) + 1])->save();
-                $this->audit('document', $doc->id, 'upload', ['version' => $v->id]);
+                $this->audit('document', $doc->id, 'upload', [
+                    'version' => $v->id,
+                    'as_contributor' => (int) $doc->owner_id !== (int) auth()->id(),
+                ]);
 
                 return $v;
             });
@@ -418,39 +551,76 @@ final class DocumentsController
 
     public function share(Request $r)
     {
-        $r->validate(['email' => 'required_without:revoke|email', 'revoke' => 'nullable|integer', 'row_version' => 'nullable|integer']);
+        $r->validate([
+            'subject_type' => 'nullable|in:user,role',
+            'email' => 'nullable|email',
+            'role' => 'nullable|string|max:64',
+            'actions' => 'nullable',
+            'revoke' => 'nullable|integer',
+            'revoke_subject_type' => 'nullable|in:user,role',
+            'revoke_subject_id' => 'nullable|string|max:64',
+            'row_version' => 'nullable|integer',
+        ]);
 
         return DB::transaction(function () use ($r) {
             $doc = $this->owned($r);
             $this->assertRowVersion($r, $doc);
-            if ($r->filled('revoke')) {
-                $uid = $r->integer('revoke');
-                $this->grants()->where(['resource_id' => $doc->id, 'subject_id' => (string) $uid])->firstOrFail()->forceFill(['revoked_at' => now()])->save();
+            if ($r->filled('revoke') || ($r->filled('revoke_subject_type') && $r->filled('revoke_subject_id'))) {
+                $subType = $r->filled('revoke_subject_type') ? (string) $r->input('revoke_subject_type') : 'user';
+                $subId = $r->filled('revoke_subject_id') ? (string) $r->input('revoke_subject_id') : (string) $r->integer('revoke');
+                $this->access->activeGrants('document', $subType)
+                    ->where(['resource_id' => $doc->id, 'subject_id' => $subId])
+                    ->firstOrFail()
+                    ->forceFill(['revoked_at' => now()])
+                    ->save();
                 $doc->forceFill(['row_version' => (int) $doc->row_version + 1])->save();
-                $this->audit('document', $doc->id, 'revoke', ['user' => $uid]);
+                $this->audit('document', $doc->id, 'revoke', [
+                    'subject_type' => $subType,
+                    'subject_id' => $subId,
+                    'user' => $subType === 'user' ? (int) $subId : null,
+                ]);
             } else {
-                $user = User::where('email', $r->email)->first();
-                if (! $user || $user->id == auth()->id() || ! $user->can('access Documents')) {
-                    throw ValidationException::withMessages(['email' => 'Chọn tài khoản khác có quyền Documents.']);
+                $subType = (string) ($r->input('subject_type') ?: 'user');
+                $actions = $this->parseGrantActions($r->input('actions'));
+                if ($subType === 'role') {
+                    $roleName = trim((string) $r->input('role'));
+                    if ($roleName === '' || ! DB::table('roles')->where('name', $roleName)->where('guard_name', 'web')->exists()) {
+                        throw ValidationException::withMessages(['role' => 'Vai trò không tồn tại.']);
+                    }
+                    $subId = $roleName;
+                } else {
+                    if (! $r->filled('email')) {
+                        throw ValidationException::withMessages(['email' => 'Vui lòng nhập email tài khoản Documents.']);
+                    }
+                    $user = User::where('email', $r->email)->first();
+                    if (! $user || $user->id == auth()->id() || ! $user->can('access Documents')) {
+                        throw ValidationException::withMessages(['email' => 'Chọn tài khoản khác có quyền Documents.']);
+                    }
+                    $subId = (string) $user->id;
                 }
                 $perm = Permission::where([
                     'resource_type' => 'document',
                     'resource_id' => $doc->id,
-                    'subject_type' => 'user',
-                    'subject_id' => (string) $user->id,
+                    'subject_type' => $subType,
+                    'subject_id' => $subId,
                 ])->first() ?? new Permission;
                 $perm->forceFill([
                     'resource_type' => 'document',
                     'resource_id' => $doc->id,
-                    'subject_type' => 'user',
-                    'subject_id' => (string) $user->id,
-                    'actions_json' => ['view', 'download'],
+                    'subject_type' => $subType,
+                    'subject_id' => $subId,
+                    'actions_json' => $actions,
                     'granted_by' => auth()->id(),
                     'expires_at' => null,
                     'revoked_at' => null,
                 ])->save();
                 $doc->forceFill(['row_version' => (int) $doc->row_version + 1])->save();
-                $this->audit('document', $doc->id, 'share', ['user' => $user->id]);
+                $this->audit('document', $doc->id, 'share', [
+                    'subject_type' => $subType,
+                    'subject_id' => $subId,
+                    'actions' => $actions,
+                    'user' => $subType === 'user' ? (int) $subId : null,
+                ]);
             }
 
             return $this->open($doc->id);

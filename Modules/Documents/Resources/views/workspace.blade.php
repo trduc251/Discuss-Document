@@ -106,9 +106,29 @@ $walk('');
 <form class="stack" method="post" action="/modules/documents/folders/access">@csrf
 <input type="hidden" name="folder" value="{{ $folder->id }}">
 <input type="hidden" name="row_version" value="{{ $folder->row_version }}">
-<input type="email" required placeholder="Email tài khoản Documents" name="email"><button>Cấp quyền</button></form>
-@foreach($folderShared as $id=>$email)
-<form class="spread" method="post" action="/modules/documents/folders/access">@csrf<input type="hidden" name="folder" value="{{ $folder->id }}"><input type="hidden" name="row_version" value="{{ $folder->row_version }}"><small>{{ $email }}</small><button class="quiet danger" name="revoke" value="{{ $id }}">Thu hồi</button></form>
+<input type="hidden" name="subject_type" value="user">
+<input type="email" required placeholder="Email tài khoản Documents" name="email">
+<div class="row hint">
+<label><input type="checkbox" name="actions[]" value="view" checked> Xem</label>
+<label><input type="checkbox" name="actions[]" value="download" checked> Tải</label>
+<label><input type="checkbox" name="actions[]" value="upload"> Đóng góp</label>
+</div>
+<button>Cấp quyền tài khoản</button></form>
+@if($availableRoles->count())
+<form class="stack" method="post" action="/modules/documents/folders/access">@csrf
+<input type="hidden" name="folder" value="{{ $folder->id }}">
+<input type="hidden" name="row_version" value="{{ $folder->row_version }}">
+<input type="hidden" name="subject_type" value="role">
+<select name="role" aria-label="Vai trò">@foreach($availableRoles as $rName)<option value="{{ $rName }}">{{ $rName }}</option>@endforeach</select>
+<div class="row hint">
+<label><input type="checkbox" name="actions[]" value="view" checked> Xem</label>
+<label><input type="checkbox" name="actions[]" value="download" checked> Tải</label>
+<label><input type="checkbox" name="actions[]" value="upload"> Đóng góp</label>
+</div>
+<button>Cấp quyền vai trò</button></form>
+@endif
+@foreach($folderGrantRows as $gr)
+<form class="spread" method="post" action="/modules/documents/folders/access">@csrf<input type="hidden" name="folder" value="{{ $folder->id }}"><input type="hidden" name="row_version" value="{{ $folder->row_version }}"><input type="hidden" name="revoke_subject_type" value="{{ $gr['subject_type'] }}"><input type="hidden" name="revoke_subject_id" value="{{ $gr['subject_id'] }}"><small>{{ $gr['label'] }} ({{ implode(', ', $gr['actions']) }})</small><button class="quiet danger">Thu hồi</button></form>
 @endforeach
 </details>
 @endif
@@ -219,20 +239,41 @@ $mvDisplay = is_bool($mvRaw) ? ($mvRaw ? 'Có' : 'Không') : (is_array($mvRaw) ?
 @endforeach
 </div>
 @endif
-@if($owner)
+@if($owner || $canUpload)
 <div class="split">
 <div class="panel"><h2>Thêm phiên bản</h2>
 <form class="stack" method="post" enctype="multipart/form-data" action="/modules/documents/upload">@csrf
 <input type="hidden" name="document" value="{{ $document->id }}"><input type="hidden" name="row_version" value="{{ $document->row_version }}"><input type="hidden" name="request_id" value="{{ Str::uuid() }}">
 <input type="file" name="file" aria-label="Phiên bản mới" accept=".md,.txt,.docx,.pdf,.png,.jpg,.jpeg" required>
 <input name="note" placeholder="Lý do thay đổi" required maxlength="500"><button class="primary">Tải phiên bản mới</button></form></div>
-<div class="panel"><h2>Chia sẻ với tài khoản</h2>
-<small>Cho phép đọc và tải tất cả phiên bản, kể cả bản mới.</small>
-<form class="stack" method="post" action="/modules/documents/access">@csrf<input type="hidden" name="document" value="{{ $document->id }}"><input type="hidden" name="row_version" value="{{ $document->row_version }}">
-<input type="email" required placeholder="Email tài khoản Documents" name="email"><button>Cấp quyền</button></form>
-@foreach($shared as $id=>$email)
-<form class="spread" method="post" action="/modules/documents/access">@csrf<input type="hidden" name="document" value="{{ $document->id }}"><input type="hidden" name="row_version" value="{{ $document->row_version }}"><small>{{ $email }}</small><button class="quiet danger" name="revoke" value="{{ $id }}">Thu hồi</button></form>
-@endforeach</div></div>
+@if($owner)
+<div class="panel"><h2>Chia sẻ với tài khoản / vai trò</h2>
+<small>Quyền Đóng góp (upload) chỉ cho tải bản mới lên tài liệu active.</small>
+<form class="stack" method="post" action="/modules/documents/access">@csrf<input type="hidden" name="document" value="{{ $document->id }}"><input type="hidden" name="row_version" value="{{ $document->row_version }}"><input type="hidden" name="subject_type" value="user">
+<input type="email" required placeholder="Email tài khoản Documents" name="email">
+<div class="row hint">
+<label><input type="checkbox" name="actions[]" value="view" checked> Xem</label>
+<label><input type="checkbox" name="actions[]" value="download" checked> Tải</label>
+<label><input type="checkbox" name="actions[]" value="upload"> Đóng góp</label>
+</div>
+<button>Cấp quyền tài khoản</button></form>
+@if($availableRoles->count())
+<form class="stack" method="post" action="/modules/documents/access">@csrf<input type="hidden" name="document" value="{{ $document->id }}"><input type="hidden" name="row_version" value="{{ $document->row_version }}"><input type="hidden" name="subject_type" value="role">
+<select name="role" aria-label="Vai trò">@foreach($availableRoles as $rName)<option value="{{ $rName }}">{{ $rName }}</option>@endforeach</select>
+<div class="row hint">
+<label><input type="checkbox" name="actions[]" value="view" checked> Xem</label>
+<label><input type="checkbox" name="actions[]" value="download" checked> Tải</label>
+<label><input type="checkbox" name="actions[]" value="upload"> Đóng góp</label>
+</div>
+<button>Cấp quyền vai trò</button></form>
+@endif
+@foreach($docGrantRows as $gr)
+<form class="spread" method="post" action="/modules/documents/access">@csrf<input type="hidden" name="document" value="{{ $document->id }}"><input type="hidden" name="row_version" value="{{ $document->row_version }}"><input type="hidden" name="revoke_subject_type" value="{{ $gr['subject_type'] }}"><input type="hidden" name="revoke_subject_id" value="{{ $gr['subject_id'] }}"><small>{{ $gr['label'] }} ({{ implode(', ', $gr['actions']) }})</small><button class="quiet danger">Thu hồi</button></form>
+@endforeach</div>
+@endif
+</div>
+@endif
+@if($owner)
 <div class="panel"><h2>Liên kết chia sẻ</h2>
 <small>Chỉ người đã đăng nhập và có quyền Documents truy cập (chờ chốt G0). Token gốc chỉ hiện một lần sau khi tạo.</small>
 <form class="stack" method="post" action="/modules/documents/share-links">@csrf
@@ -267,6 +308,16 @@ $slActions = is_array($sl->allowed_actions) ? implode(', ', $sl->allowed_actions
 <hr><form class="row" method="post" action="/modules/documents/archive">@csrf<input type="hidden" name="document" value="{{ $document->id }}"><input type="hidden" name="row_version" value="{{ $document->row_version }}"><button name="archived" value="1" class="danger">Lưu trữ và thu hồi mọi chia sẻ</button><small>Khôi phục sẽ không tự cấp lại quyền.</small></form>
 <hr><form class="row" method="post" action="/modules/documents/trash">@csrf<input type="hidden" name="document" value="{{ $document->id }}"><input type="hidden" name="row_version" value="{{ $document->row_version }}"><input class="grow" name="reason" placeholder="Lý do chuyển thùng rác" maxlength="255"><button class="danger">Chuyển vào thùng rác</button></form>
 <hr><form class="row" method="post" action="/modules/documents/retention">@csrf<input type="hidden" name="document" value="{{ $document->id }}"><input type="hidden" name="row_version" value="{{ $document->row_version }}"><input type="hidden" name="retention_hold" value="{{ $document->retention_hold ? 0 : 1 }}"><input class="grow" name="reason" placeholder="Lý do thay đổi giữ lưu trữ" required maxlength="255"><button>{{ $document->retention_hold ? 'Tắt giữ lưu trữ' : 'Bật giữ lưu trữ' }}</button></form>
+</details>
+<details class="panel"><summary>Nhật ký kiểm toán (chỉ chủ sở hữu)</summary>
+@forelse($auditLogs as $log)
+<div class="spread line" style="padding:6px 0">
+<small>{{ $log->created_at }} · {{ $auditActors->get($log->actor_id) ?? ('#'.$log->actor_id) }} · <b>{{ $log->action }}</b>@if($log->reason) · {{ $log->reason }}@endif</small>
+<small class="hint">{{ $log->after_state }}</small>
+</div>
+@empty
+<p class="hint">Chưa có bản ghi kiểm toán.</p>
+@endforelse
 </details>
 @endif
 @else

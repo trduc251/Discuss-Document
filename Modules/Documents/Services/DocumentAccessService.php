@@ -2,6 +2,7 @@
 
 namespace Modules\Documents\Services;
 
+use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -36,15 +37,69 @@ final class DocumentAccessService implements DocumentAccessContract
     /**
      * @return Builder<Permission>
      */
-    public function activeGrants(PermissionResourceType|string $resourceType = PermissionResourceType::Document): Builder
-    {
+    public function activeGrants(
+        PermissionResourceType|string $resourceType = PermissionResourceType::Document,
+        PermissionSubjectType|string|null $subjectType = null
+    ): Builder {
         $type = $resourceType instanceof PermissionResourceType ? $resourceType->value : $resourceType;
 
-        return Permission::query()
+        $query = Permission::query()
             ->where('resource_type', $type)
-            ->where('subject_type', PermissionSubjectType::User->value)
             ->whereNull('revoked_at')
             ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', now()));
+
+        if ($subjectType !== null) {
+            $sub = $subjectType instanceof PermissionSubjectType ? $subjectType->value : $subjectType;
+            $query->where('subject_type', $sub);
+        }
+
+        return $query;
+    }
+
+    /**
+     * Load fresh Spatie role names for the user without trusting cached model relations.
+     *
+     * @return list<string>
+     */
+    public function roleNamesForUser(int $userId): array
+    {
+        if ($userId <= 0) {
+            return [];
+        }
+
+        $user = User::query()->find($userId);
+        if (! $user || ! method_exists($user, 'getRoleNames')) {
+            return [];
+        }
+
+        return $user->unsetRelation('roles')
+            ->getRoleNames()
+            ->map(fn ($name) => (string) $name)
+            ->filter(fn (string $name) => $name !== '')
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @param  Builder<Permission>  $query
+     * @param  list<string>  $roleNames
+     * @return Builder<Permission>
+     */
+    private function applySubjectFilter(Builder $query, int $userId, array $roleNames): Builder
+    {
+        return $query->where(function ($sub) use ($userId, $roleNames) {
+            $sub->where(function ($u) use ($userId) {
+                $u->where('subject_type', PermissionSubjectType::User->value)
+                    ->where('subject_id', (string) $userId);
+            });
+
+            if ($roleNames !== []) {
+                $sub->orWhere(function ($r) use ($roleNames) {
+                    $r->where('subject_type', PermissionSubjectType::Role->value)
+                        ->whereIn('subject_id', $roleNames);
+                });
+            }
+        });
     }
 
     /**
@@ -113,8 +168,9 @@ final class DocumentAccessService implements DocumentAccessContract
             return [];
         }
 
-        $directlyGranted = $this->activeGrants(PermissionResourceType::Folder)
-            ->where('subject_id', (string) $userId)
+        $roleNames = $this->roleNamesForUser($userId);
+
+        $directlyGranted = $this->applySubjectFilter($this->activeGrants(PermissionResourceType::Folder), $userId, $roleNames)
             ->whereJsonContains('actions_json', $action)
             ->pluck('resource_id')
             ->map(fn ($id) => (int) $id)
@@ -165,7 +221,7 @@ final class DocumentAccessService implements DocumentAccessContract
     {
         $ownerId = (int) $document->owner_id;
 
-        $userIds = $this->activeGrants(PermissionResourceType::Document)
+        $userIds = $this->activeGrants(PermissionResourceType::Document, PermissionSubjectType::User)
             ->where('resource_id', $document->id)
             ->pluck('subject_id')
             ->map(fn ($id) => (int) $id)
@@ -173,7 +229,7 @@ final class DocumentAccessService implements DocumentAccessContract
 
         $folderIds = $this->effectiveFolderIdsForDocument($document, $folderIdOverride);
         if ($folderIds !== []) {
-            $inherited = $this->activeGrants(PermissionResourceType::Folder)
+            $inherited = $this->activeGrants(PermissionResourceType::Folder, PermissionSubjectType::User)
                 ->whereIn('resource_id', $folderIds)
                 ->pluck('subject_id')
                 ->map(fn ($id) => (int) $id)
@@ -185,6 +241,87 @@ final class DocumentAccessService implements DocumentAccessContract
         sort($unique);
 
         return $unique;
+    }
+
+    /**
+     * Effective non-owner grant tuples ("subject_type:subject_id:action") on a document,
+     * combining direct grants and inherited folder grants when not restricted.
+     *
+     * @return list<string>
+     */
+    public function effectiveGrantTuplesForDocument(Document $document, ?int $folderIdOverride = null): array
+    {
+        $ownerId = (int) $document->owner_id;
+        $tuples = [];
+
+        $directGrants = $this->activeGrants(PermissionResourceType::Document)
+            ->where('resource_id', $document->id)
+            ->get(['subject_type', 'subject_id', 'actions_json']);
+        $this->collectGrantTuples($directGrants, $ownerId, $tuples);
+
+        $folderIds = $this->effectiveFolderIdsForDocument($document, $folderIdOverride);
+        if ($folderIds !== []) {
+            $folderGrants = $this->activeGrants(PermissionResourceType::Folder)
+                ->whereIn('resource_id', $folderIds)
+                ->get(['subject_type', 'subject_id', 'actions_json']);
+            $this->collectGrantTuples($folderGrants, $ownerId, $tuples);
+        }
+
+        $unique = array_values(array_unique($tuples));
+        sort($unique);
+
+        return $unique;
+    }
+
+    /**
+     * Inherited grant tuples ("subject_type:subject_id:action") from a folder's ancestor chain.
+     *
+     * @return list<string>
+     */
+    public function inheritedGrantTuplesFromParent(?int $parentId, int $excludeOwnerId): array
+    {
+        if (! $parentId || $parentId <= 0) {
+            return [];
+        }
+
+        $chain = $this->ancestorAclChain($parentId);
+        if ($chain === []) {
+            return [];
+        }
+
+        $tuples = [];
+        $grants = $this->activeGrants(PermissionResourceType::Folder)
+            ->whereIn('resource_id', $chain)
+            ->get(['subject_type', 'subject_id', 'actions_json']);
+        $this->collectGrantTuples($grants, $excludeOwnerId, $tuples);
+
+        $unique = array_values(array_unique($tuples));
+        sort($unique);
+
+        return $unique;
+    }
+
+    /**
+     * @param  iterable<Permission>  $grants
+     * @param  list<string>  $tuples
+     */
+    private function collectGrantTuples(iterable $grants, int $excludeOwnerId, array &$tuples): void
+    {
+        foreach ($grants as $grant) {
+            $subjectType = $grant->subject_type instanceof PermissionSubjectType
+                ? $grant->subject_type->value
+                : (string) $grant->subject_type;
+            $subjectId = (string) $grant->subject_id;
+            if ($subjectType === PermissionSubjectType::User->value && (int) $subjectId === $excludeOwnerId) {
+                continue;
+            }
+            $actions = is_array($grant->actions_json) ? $grant->actions_json : [];
+            foreach ($actions as $action) {
+                if (is_string($action) && $action !== '') {
+                    $tuples[] = $subjectType.':'.$subjectId.':'.$action;
+                }
+            }
+        }
     }
 
     /**
@@ -204,7 +341,7 @@ final class DocumentAccessService implements DocumentAccessContract
             return [];
         }
 
-        $userIds = $this->activeGrants(PermissionResourceType::Folder)
+        $userIds = $this->activeGrants(PermissionResourceType::Folder, PermissionSubjectType::User)
             ->whereIn('resource_id', $chain)
             ->pluck('subject_id')
             ->map(fn ($id) => (int) $id)
@@ -225,8 +362,9 @@ final class DocumentAccessService implements DocumentAccessContract
             return Document::query()->whereRaw('1 = 0');
         }
 
-        $directIds = $this->activeGrants(PermissionResourceType::Document)
-            ->where('subject_id', (string) $userId)
+        $roleNames = $this->roleNamesForUser($userId);
+
+        $directIds = $this->applySubjectFilter($this->activeGrants(PermissionResourceType::Document), $userId, $roleNames)
             ->whereJsonContains('actions_json', $action)
             ->select('resource_id');
 
@@ -259,9 +397,10 @@ final class DocumentAccessService implements DocumentAccessContract
             return true;
         }
 
-        $hasDirect = $this->activeGrants(PermissionResourceType::Document)
+        $roleNames = $this->roleNamesForUser($userId);
+
+        $hasDirect = $this->applySubjectFilter($this->activeGrants(PermissionResourceType::Document), $userId, $roleNames)
             ->where('resource_id', $document->id)
-            ->where('subject_id', (string) $userId)
             ->whereJsonContains('actions_json', $action)
             ->exists();
 
@@ -274,11 +413,28 @@ final class DocumentAccessService implements DocumentAccessContract
             return false;
         }
 
-        return $this->activeGrants(PermissionResourceType::Folder)
+        return $this->applySubjectFilter($this->activeGrants(PermissionResourceType::Folder), $userId, $roleNames)
             ->whereIn('resource_id', $folderIds)
-            ->where('subject_id', (string) $userId)
             ->whereJsonContains('actions_json', $action)
             ->exists();
+    }
+
+    /**
+     * Check whether a user (owner or contributor with 'upload' grant via user/role ACL)
+     * may upload a new version to an active document. Not part of DocumentAccessContract.
+     */
+    public function canUploadVersion(int $userId, int $documentId): bool
+    {
+        if (! $this->isModuleActive() || $documentId <= 0) {
+            return false;
+        }
+
+        $document = Document::query()->find($documentId);
+        if (! $document || $document->trashed() || $document->status !== DocumentStatus::Active) {
+            return false;
+        }
+
+        return $this->canAccessDocument($userId, $document, 'upload');
     }
 
     public function canViewVersion(int $userId, string $documentCode, ?int $versionNo = null): bool
