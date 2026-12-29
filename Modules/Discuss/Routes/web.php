@@ -11,7 +11,9 @@ Route::prefix('modules/discuss')->name('modules.discuss.')
     ->controller(Workspace::class)->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('/channels', 'create')->name('create');
+        Route::post('/channels/update', 'updateChannel')->name('channels.update');
         Route::post('/members', 'members')->name('members');
+        Route::post('/members/role', 'updateMemberRole')->name('members.role');
         Route::post('/archive', 'archive')->name('archive');
         Route::post('/messages', 'send')->name('send');
         Route::post('/revise', 'revise')->name('revise');

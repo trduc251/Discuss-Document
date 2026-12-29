@@ -75,16 +75,23 @@ blockquote{margin:6px 0;border-left:3px solid var(--accent);color:var(--muted);p
 </form></details>
 @if($channel)
 <hr>
-@php($owner = $channel->owner_id == auth()->id())
+@php($owner = !empty($isOwner))
 <details open><summary>Thành viên · {{ count($members) }}</summary>
 @foreach($members as $id=>$name)
+@php($mRole = $memberRoles[$id] ?? 'member')
 <div class="spread"><span>{{ $name }}</span>
-@if($id==$channel->owner_id)<small>Chủ kênh</small>
-@elseif($owner && !$channel->archived_at)
+<div class="row" style="gap:4px">
+@if($mRole === 'owner')<small>Chủ kênh</small>
+@elseif($mRole === 'moderator')<small>Điều phối</small>@endif
+@if($owner && !$channel->archived_at && $mRole !== 'owner')
+<form action="/modules/discuss/members/role" method="post">@csrf<input type="hidden" name="channel" value="{{ $channel->id }}"><input type="hidden" name="row_version" value="{{ $channel->row_version }}"><input type="hidden" name="user" value="{{ $id }}"><button class="quiet" name="role" value="{{ $mRole === 'moderator' ? 'member' : 'moderator' }}">{{ $mRole === 'moderator' ? 'Hạ thành viên' : 'Cấp điều phối' }}</button></form>
+@endif
+@if(!$channel->archived_at && in_array((int) $id, $removableMemberIds ?? [], true))
 <form action="/modules/discuss/members" method="post">@csrf<input type="hidden" name="channel" value="{{ $channel->id }}"><input type="hidden" name="row_version" value="{{ $channel->row_version }}"><button class="quiet danger" name="remove" value="{{ $id }}">Gỡ</button></form>
-@endif</div>
+@endif
+</div></div>
 @endforeach
-@if($owner && !$channel->archived_at)
+@if(!empty($canInvite) && !$channel->archived_at)
 <form action="/modules/discuss/members" method="post" class="stack">@csrf
 <input type="hidden" name="channel" value="{{ $channel->id }}">
 <input type="hidden" name="row_version" value="{{ $channel->row_version }}">
@@ -92,6 +99,15 @@ blockquote{margin:6px 0;border-left:3px solid var(--accent);color:var(--muted);p
 <button>Mời vào kênh</button></form>
 @endif
 </details>
+@if($owner && !$channel->archived_at)
+<hr><details><summary>Sửa thông tin kênh</summary>
+<form action="/modules/discuss/channels/update" method="post" class="stack">@csrf
+<input type="hidden" name="channel" value="{{ $channel->id }}">
+<input type="hidden" name="row_version" value="{{ $channel->row_version }}">
+<input name="name" required maxlength="160" value="{{ $channel->name }}" aria-label="Tên kênh mới">
+<textarea name="purpose" maxlength="500" placeholder="Mục đích (tùy chọn)" aria-label="Mục đích kênh">{{ $channel->purpose }}</textarea>
+<button>Lưu thông tin</button></form></details>
+@endif
 <hr><form action="/modules/discuss/mute" method="post">@csrf<input type="hidden" name="channel" value="{{ $channel->id }}">
 <button class="quiet" name="muted" value="{{ !empty($isMuted) ? 0 : 1 }}">{{ !empty($isMuted) ? 'Bật nhắc thông báo' : 'Tắt nhắc thông báo' }}</button></form>
 @if($owner)
@@ -144,7 +160,7 @@ blockquote{margin:6px 0;border-left:3px solid var(--accent);color:var(--muted);p
 @if($m->replyTo)<blockquote>↳ {{ Str::limit($m->replyTo->body ?: 'Tin đã thu hồi',160) }}</blockquote>@endif
 <p class="text">{{ $m->body }}</p>
 @foreach($m->attachments as $file)
-@php($canManageAtt = $msgChannel && ($msgChannel->owner_id == auth()->id() || $file->uploaded_by == auth()->id()))
+@php($canManageAtt = in_array((int) $file->id, $manageableAttachmentIds ?? [], true))
 @php($attRevokedForMe = in_array($file->id, $myRevokedAttachments ?? [], true))
 @php($attRevs = ($revocations[$file->id] ?? collect())->keyBy('user_id'))
 <div>

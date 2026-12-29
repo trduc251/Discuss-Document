@@ -8,14 +8,18 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Modules\Discuss\Enums\ChannelMemberRole;
 use Modules\Discuss\Models\AttachmentRevocation;
 use Modules\Discuss\Models\Channel;
 use Modules\Discuss\Models\Message;
 use Modules\Discuss\Models\MessageAttachment;
+use Modules\Discuss\Services\ChannelAccessService;
 use Modules\Documents\Contracts\DocumentAccessContract;
 
 final class DiscussController
 {
+    public function __construct(private readonly ChannelAccessService $access) {}
+
     private function docAccess(): ?DocumentAccessContract
     {
         return app()->bound(DocumentAccessContract::class)
@@ -25,14 +29,14 @@ final class DiscussController
 
     private function joined()
     {
-        return Channel::whereHas('members', fn ($q) => $q->where('user_id', auth()->id())->where('status', 'active'));
+        return $this->access->joinedChannelsQuery((int) auth()->id());
     }
 
     private function channel(Request $r, bool $owner = false, bool $allowArchived = false): Channel
     {
-        $c = $this->joined()->lockForUpdate()->findOrFail($r->integer('channel'));
-        abort_if($owner && $c->owner_id != auth()->id(), 403);
-        abort_if(! $allowArchived && $c->archived_at, 409, 'Kênh đã lưu trữ');
+        $c = $this->access->requireActiveChannel($r->integer('channel'), (int) auth()->id(), true, true);
+        abort_if($owner && ! $this->access->isOwner($c, (int) auth()->id()), 403);
+        abort_if(! $allowArchived && $c->archived_at !== null, 409, 'Kênh đã lưu trữ');
 
         return $c;
     }
@@ -69,13 +73,33 @@ final class DiscussController
         $channels = $this->joined()->orderByDesc('updated_at')->get();
         $channel = $r->has('channel') ? $channels->firstWhere('id', $r->integer('channel')) : $channels->first();
         abort_if($r->has('channel') && ! $channel, 404);
+        $viewerId = (int) auth()->id();
         $members = collect();
+        $memberRoles = [];
+        $removableMemberIds = [];
+        $manageableAttachmentIds = [];
+        $isOwner = false;
+        $isModerator = false;
+        $canInvite = false;
         $messages = null;
         $searchNames = collect();
         $searchActiveByChannel = collect();
         if ($channel) {
-            $members = User::whereIn('id', $channel->members()->where('status', 'active')->select('user_id'))
+            $activeMembers = $channel->members()->where('status', 'active')->get();
+            $members = User::whereIn('id', $activeMembers->pluck('user_id'))
                 ->orderBy('name')->pluck('name', 'id');
+            foreach ($activeMembers as $memberRow) {
+                $uid = (int) $memberRow->user_id;
+                $memberRoles[$uid] = $this->access->isOwner($channel, $uid)
+                    ? ChannelMemberRole::Owner->value
+                    : $memberRow->role->value;
+                if ($this->access->canRemoveMember($channel, $viewerId, $memberRow)) {
+                    $removableMemberIds[] = $uid;
+                }
+            }
+            $isOwner = $this->access->canUpdateChannel($channel, $viewerId);
+            $isModerator = $this->access->isModerator($channel, $viewerId);
+            $canInvite = $this->access->canInviteMembers($channel, $viewerId);
         }
         if ($scope === 'all') {
             $channelIds = $channels->pluck('id');
@@ -126,9 +150,11 @@ final class DiscussController
         $docViews = [];
         if ($messages) {
             $access = $this->docAccess();
-            $viewerId = (int) auth()->id();
             foreach ($messages->getCollection() as $m) {
                 foreach ($m->attachments as $att) {
+                    if ($scope === 'channel' && $channel && ! $channel->archived_at && $this->access->canManageAttachment($channel, $att, $viewerId)) {
+                        $manageableAttachmentIds[] = (int) $att->id;
+                    }
                     if ($att->source_type->value !== 'documents_ref') {
                         continue;
                     }
@@ -151,7 +177,7 @@ final class DiscussController
             }
         }
 
-        return view('discuss::workspace', compact('alerts', 'archiveAlert', 'channels', 'channel', 'docViews', 'isMuted', 'members', 'messages', 'mutedChannels', 'unread', 'revocations', 'myRevokedAttachments', 'scope', 'searchNames', 'searchActiveByChannel'));
+        return view('discuss::workspace', compact('alerts', 'archiveAlert', 'canInvite', 'channels', 'channel', 'docViews', 'isModerator', 'isMuted', 'isOwner', 'manageableAttachmentIds', 'memberRoles', 'members', 'messages', 'mutedChannels', 'removableMemberIds', 'unread', 'revocations', 'myRevokedAttachments', 'scope', 'searchNames', 'searchActiveByChannel'));
     }
 
     public function create(Request $r)
@@ -167,6 +193,83 @@ final class DiscussController
         });
     }
 
+    public function updateChannel(Request $r)
+    {
+        $data = $r->validate([
+            'channel' => 'required|integer|min:1',
+            'name' => 'required|string|max:160',
+            'purpose' => 'nullable|string|max:500',
+            'row_version' => 'required|integer|min:1',
+        ]);
+
+        return DB::transaction(function () use ($data) {
+            $actorId = (int) auth()->id();
+            $c = $this->access->requireActiveChannel((int) $data['channel'], $actorId, true, true);
+            abort_unless($this->access->canUpdateChannel($c, $actorId), 403);
+            abort_if($c->archived_at !== null, 409, 'Kênh đã lưu trữ');
+            abort_if($c->row_version !== (int) $data['row_version'], 409, 'Kênh đã thay đổi, hãy tải lại trang.');
+
+            $before = [
+                'name' => $c->name,
+                'purpose' => $c->purpose,
+                'row_version' => $c->row_version,
+            ];
+            $nextVersion = $c->row_version + 1;
+            $c->forceFill([
+                'name' => $data['name'],
+                'purpose' => $data['purpose'] ?? null,
+                'row_version' => $nextVersion,
+            ])->save();
+            $after = [
+                'name' => $c->name,
+                'purpose' => $c->purpose,
+                'row_version' => $c->row_version,
+            ];
+            $this->audit($c->id, 'update_channel', $after, before: $before);
+
+            return $this->open($c->id);
+        });
+    }
+
+    public function updateMemberRole(Request $r)
+    {
+        $data = $r->validate([
+            'channel' => 'required|integer|min:1',
+            'user' => 'required|integer|min:1',
+            'role' => 'required|in:member,moderator',
+            'row_version' => 'required|integer|min:1',
+        ]);
+
+        return DB::transaction(function () use ($data) {
+            $actorId = (int) auth()->id();
+            $c = $this->access->requireActiveChannel((int) $data['channel'], $actorId, true, true);
+            abort_unless($this->access->canManageRoles($c, $actorId), 403);
+            abort_if($c->archived_at !== null, 409, 'Kênh đã lưu trữ');
+            abort_if($c->row_version !== (int) $data['row_version'], 409, 'Kênh đã thay đổi, hãy tải lại trang.');
+
+            $targetId = (int) $data['user'];
+            abort_if($this->access->isOwner($c, $targetId), 403, 'Không thể đổi vai trò chủ kênh.');
+            $member = $c->members()->where('user_id', $targetId)->where('status', 'active')->lockForUpdate()->firstOrFail();
+            abort_unless($this->access->canChangeMemberRole($c, $actorId, $member), 403);
+
+            $before = [
+                'user' => $targetId,
+                'role' => $member->role->value,
+                'row_version' => $c->row_version,
+            ];
+            $nextVersion = $c->row_version + 1;
+            $member->forceFill(['role' => $data['role']])->save();
+            $c->forceFill(['row_version' => $nextVersion])->save();
+            $this->audit($c->id, 'member_role', [
+                'user' => $targetId,
+                'role' => $data['role'],
+                'row_version' => $nextVersion,
+            ], before: $before);
+
+            return $this->open($c->id);
+        });
+    }
+
     public function members(Request $r)
     {
         $r->validate([
@@ -176,16 +279,26 @@ final class DiscussController
         ]);
 
         return DB::transaction(function () use ($r) {
-            $c = $this->channel($r, true);
+            $actorId = (int) auth()->id();
+            $c = $this->access->requireActiveChannel($r->integer('channel'), $actorId, true, true);
+            abort_unless($this->access->canInviteMembers($c, $actorId), 403);
+            abort_if($c->archived_at !== null, 409, 'Kênh đã lưu trữ');
             abort_if($r->filled('row_version') && $c->row_version !== $r->integer('row_version'), 409, 'Kênh đã thay đổi, hãy tải lại trang.');
             if ($r->filled('remove')) {
                 $id = $r->integer('remove');
-                abort_if($id == $c->owner_id, 403);
-                $c->members()->where('user_id', $id)->where('status', 'active')->firstOrFail()
-                    ->forceFill(['status' => 'removed', 'removed_at' => now()])->save();
+                abort_if($this->access->isOwner($c, $id), 403);
+                $target = $c->members()->where('user_id', $id)->where('status', 'active')->lockForUpdate()->firstOrFail();
+                abort_unless($this->access->canRemoveMember($c, $actorId, $target), 403, 'Điều phối viên không được gỡ chủ kênh hoặc điều phối viên khác.');
+                $before = [
+                    'user' => $id,
+                    'role' => $target->role->value,
+                    'status' => $target->status->value,
+                    'row_version' => $c->row_version,
+                ];
+                $target->forceFill(['status' => 'removed', 'removed_at' => now()])->save();
                 $c->forceFill(['row_version' => $c->row_version + 1])->save();
                 DB::table('dsc_notifications')->where(['channel_id' => $c->id, 'user_id' => $id])->update(['read_at' => now()]);
-                $this->audit($c->id, 'remove', ['user' => $id, 'row_version' => $c->row_version]);
+                $this->audit($c->id, 'remove', ['user' => $id, 'status' => 'removed', 'row_version' => $c->row_version], before: $before);
             } else {
                 $user = User::where('email', $r->email)->first();
                 if (! $user || ! $user->can('access Discuss') || $user->id == $c->owner_id) {
@@ -193,10 +306,10 @@ final class DiscussController
                 }
                 $entry = $c->members()->firstOrNew(['user_id' => $user->id]);
                 if (! $entry->exists || $entry->removed_at) {
-                    $entry->forceFill(['added_by' => auth()->id(), 'joined_at' => now(), 'removed_at' => null, 'status' => 'active', 'role' => 'member'])->save();
+                    $entry->forceFill(['added_by' => $actorId, 'joined_at' => now(), 'removed_at' => null, 'status' => 'active', 'role' => 'member'])->save();
                     $c->forceFill(['row_version' => $c->row_version + 1])->save();
                     $this->notify($c->id, $user->id, 'channel_invite');
-                    $this->audit($c->id, 'invite', ['user' => $user->id, 'row_version' => $c->row_version]);
+                    $this->audit($c->id, 'invite', ['user' => $user->id, 'role' => 'member', 'row_version' => $c->row_version]);
                 }
             }
 
@@ -253,7 +366,9 @@ final class DiscussController
         $r->validate(['channel' => 'required|integer', 'archived' => 'nullable|boolean', 'row_version' => 'nullable|integer|min:1']);
 
         return DB::transaction(function () use ($r) {
-            $c = $this->channel($r, true, true);
+            $actorId = (int) auth()->id();
+            $c = $this->access->requireActiveChannel($r->integer('channel'), $actorId, true, true);
+            abort_unless($this->access->canArchive($c, $actorId), 403);
             abort_if($r->filled('row_version') && $c->row_version !== $r->integer('row_version'), 409, 'Kênh đã thay đổi, hãy tải lại trang.');
             $archived = $r->boolean('archived');
             $wasArchived = $c->archived_at !== null;
@@ -441,8 +556,10 @@ final class DiscussController
             if ($r->filled('channel') && $r->integer('channel') !== (int) $attachment->channel_id) {
                 abort(404);
             }
-            $c = $this->joined()->lockForUpdate()->findOrFail($attachment->channel_id);
-            abort_unless($c->owner_id == auth()->id() || $attachment->uploaded_by == auth()->id(), 403);
+            $actorId = (int) auth()->id();
+            $c = $this->access->requireActiveChannel((int) $attachment->channel_id, $actorId, true, true);
+            abort_unless($this->access->canManageAttachment($c, $attachment, $actorId), 403);
+            abort_if($c->archived_at !== null, 409, 'Kênh đã lưu trữ');
 
             $targetId = $r->integer('user');
             $isMember = $c->members()->where('user_id', $targetId)->exists();
