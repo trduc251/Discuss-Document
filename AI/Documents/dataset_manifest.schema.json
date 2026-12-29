@@ -1,0 +1,358 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://erp-core.local/schemas/documents/dataset_manifest.schema.json",
+  "title": "Documents AI Dataset Manifest Schema",
+  "description": "JSON Schema draft-07 cho hồ sơ dataset và split hashes của DOC-AI-01 (phân loại tài liệu & đề xuất thư mục) và DOC-AI-02 (trích metadata có schema). Đáp ứng DATA-01..04; không lưu PII hay file tài liệu gốc trong manifest.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "manifest_status",
+    "module",
+    "task_id",
+    "dataset_name",
+    "dataset_version",
+    "source",
+    "consent_and_license",
+    "privacy_attestation",
+    "unit_of_sample",
+    "collection_window",
+    "parser_and_schema_spec",
+    "counts",
+    "checksums",
+    "splits",
+    "leakage_audit",
+    "label_distribution",
+    "double_annotation",
+    "exclusions",
+    "hard_case_coverage",
+    "third_party_api_used"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "manifest_status": {
+      "type": "string",
+      "enum": ["draft_no_data", "pending_g1_review", "approved_g1", "deprecated"]
+    },
+    "module": {
+      "type": "string",
+      "const": "Documents"
+    },
+    "task_id": {
+      "type": "string",
+      "enum": ["DOC-AI-01", "DOC-AI-02"]
+    },
+    "dataset_name": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 120
+    },
+    "dataset_version": {
+      "type": "string",
+      "pattern": "^v?[0-9]+\\.[0-9]+\\.[0-9]+(-[a-zA-Z0-9._-]+)?$"
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["origin_type", "owner_or_url", "collected_at", "erp_entity_mapping", "synthetic_data_policy"],
+      "properties": {
+        "origin_type": {
+          "type": "string",
+          "enum": ["internal_consented", "public_benchmark", "hybrid_real_plus_synthetic_train_only"]
+        },
+        "owner_or_url": { "type": "string", "minLength": 3 },
+        "collected_at": { "type": "string", "format": "date-time" },
+        "erp_entity_mapping": {
+          "type": "string",
+          "minLength": 10,
+          "description": "Giải thích ánh xạ tài liệu nguồn sang doc_folders, doc_documents, doc_versions, doc_metadata_schemas và doc_metadata_values."
+        },
+        "synthetic_data_policy": {
+          "type": "string",
+          "enum": ["none", "train_or_stress_test_only"],
+          "description": "Cấm dùng tập test toàn dữ liệu tự sinh theo rule (DATA-01)."
+        },
+        "shared_with_task_id": {
+          "type": ["string", "null"],
+          "enum": ["DOC-AI-01", "DOC-AI-02", null],
+          "description": "Nếu dùng chung tài liệu nguồn với tác vụ Documents khác, phải khai báo để không cộng trùng (DATA-04)."
+        }
+      }
+    },
+    "consent_and_license": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["license_name", "consent_recorded", "commercial_or_academic_scope", "approved_by", "evidence_ref"],
+      "properties": {
+        "license_name": { "type": "string", "minLength": 2 },
+        "consent_recorded": { "type": "boolean" },
+        "commercial_or_academic_scope": { "type": "string", "minLength": 3 },
+        "approved_by": { "type": "string", "minLength": 2 },
+        "evidence_ref": { "type": "string", "minLength": 3 }
+      }
+    },
+    "privacy_attestation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pii_scrubbed", "customer_files_excluded_from_git", "external_ocr_or_annotation_forbidden", "redaction_method"],
+      "properties": {
+        "pii_scrubbed": { "type": "boolean" },
+        "customer_files_excluded_from_git": { "type": "boolean", "const": true },
+        "external_ocr_or_annotation_forbidden": { "type": "boolean", "const": true },
+        "redaction_method": { "type": "string", "minLength": 3 }
+      }
+    },
+    "unit_of_sample": {
+      "type": "string",
+      "enum": ["document_version_classification", "document_version_schema_extraction"]
+    },
+    "collection_window": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["start_at", "end_at"],
+      "properties": {
+        "start_at": { "type": "string", "format": "date-time" },
+        "end_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "parser_and_schema_spec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["supported_formats", "parser_version", "taxonomy_or_schemas_version", "schema_codes"],
+      "properties": {
+        "supported_formats": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "enum": ["txt", "md", "docx", "pdf_text", "pdf_ocr_local"] }
+        },
+        "parser_version": { "type": "string", "minLength": 2 },
+        "taxonomy_or_schemas_version": { "type": "string", "minLength": 2 },
+        "schema_codes": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 2 }
+        },
+        "ocr_warning_count": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["raw_documents", "cleaned_documents", "independent_document_families", "excluded_documents"],
+      "properties": {
+        "raw_documents": { "type": "integer", "minimum": 0 },
+        "cleaned_documents": { "type": "integer", "minimum": 0 },
+        "independent_document_families": { "type": "integer", "minimum": 0 },
+        "business_class_count": { "type": "integer", "minimum": 0 },
+        "layout_variant_count": { "type": "integer", "minimum": 0 },
+        "unseen_test_variant_count": { "type": "integer", "minimum": 0 },
+        "excluded_documents": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "checksums": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["algorithm", "dataset_archive_sha256", "taxonomy_or_schema_sha256", "split_ids_sha256"],
+      "properties": {
+        "algorithm": { "type": "string", "const": "sha256" },
+        "dataset_archive_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "taxonomy_or_schema_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "split_ids_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+      }
+    },
+    "splits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["strategy", "group_key", "split_before_augmentation", "train", "validation", "test"],
+      "properties": {
+        "strategy": {
+          "type": "string",
+          "enum": ["group_holdout", "group_plus_unseen_layout_holdout", "group_plus_temporal_holdout"]
+        },
+        "group_key": {
+          "type": "string",
+          "minLength": 3,
+          "description": "Ví dụ: document_family_id + file_sha256 (+ template_layout_id cho DOC-AI-02)."
+        },
+        "split_before_augmentation": { "type": "boolean", "const": true },
+        "test_locked_at": { "type": ["string", "null"], "format": "date-time" },
+        "train": { "$ref": "#/definitions/splitEntry" },
+        "validation": { "$ref": "#/definitions/splitEntry" },
+        "test": { "$ref": "#/definitions/splitEntry" }
+      }
+    },
+    "leakage_audit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "cross_split_file_sha256_overlap",
+        "cross_split_family_overlap",
+        "post_upload_labels_excluded",
+        "current_folder_label_leak_checked",
+        "audited_by",
+        "audited_at"
+      ],
+      "properties": {
+        "cross_split_file_sha256_overlap": { "type": "integer", "const": 0 },
+        "cross_split_family_overlap": { "type": "integer", "const": 0 },
+        "cross_split_unseen_layout_overlap": { "type": "integer", "minimum": 0 },
+        "post_upload_labels_excluded": { "type": "boolean" },
+        "current_folder_label_leak_checked": { "type": "boolean" },
+        "audited_by": { "type": "string", "minLength": 2 },
+        "audited_at": { "type": "string", "format": "date-time" },
+        "notes": { "type": "string" }
+      }
+    },
+    "label_distribution": {
+      "type": "object",
+      "description": "Phân bố theo doc_type_code (+ unknown) cho DOC-AI-01 hoặc theo schema_code/field_key cho DOC-AI-02.",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["total", "train", "validation", "test"],
+        "properties": {
+          "total": { "type": "integer", "minimum": 0 },
+          "train": { "type": "integer", "minimum": 0 },
+          "validation": { "type": "integer", "minimum": 0 },
+          "test": { "type": "integer", "minimum": 0 }
+        }
+      }
+    },
+    "double_annotation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reviewed_fraction", "metric_name", "agreement_score", "adjudication_process", "model_labels_used_as_truth"],
+      "properties": {
+        "reviewed_fraction": { "type": "number", "minimum": 0, "maximum": 1 },
+        "metric_name": { "type": "string", "enum": ["cohen_kappa", "krippendorff_alpha", "span_f1", "exact_match"] },
+        "agreement_score": { "type": ["number", "null"], "minimum": -1, "maximum": 1 },
+        "adjudication_process": { "type": "string", "minLength": 5 },
+        "model_labels_used_as_truth": { "type": "boolean", "const": false }
+      }
+    },
+    "exclusions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["reason_code", "description", "count"],
+        "properties": {
+          "reason_code": { "type": "string", "minLength": 2 },
+          "description": { "type": "string", "minLength": 3 },
+          "count": { "type": "integer", "minimum": 0 }
+        }
+      }
+    },
+    "hard_case_coverage": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "description": "Số lượng mẫu test theo từng ca khó (vd DOC-AI-01: mixed_types, bad_scan_ocr, renamed_folder, invoice_vs_po, no_target_acl; DOC-AI-02: ambiguous_date, multi_signer, repeating_table, absent_field, lost_formula)."
+    },
+    "third_party_api_used": {
+      "type": "boolean",
+      "const": false,
+      "description": "LOCAL-01: cấm dùng API bên thứ ba để OCR, gán nhãn, đánh giá hoặc huấn luyện."
+    }
+  },
+  "definitions": {
+    "splitEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["document_count", "family_count", "split_ratio", "ids_sha256", "synthetic_count"],
+      "properties": {
+        "document_count": { "type": "integer", "minimum": 0 },
+        "family_count": { "type": "integer", "minimum": 0 },
+        "variant_count": { "type": "integer", "minimum": 0 },
+        "split_ratio": { "type": "number", "minimum": 0, "maximum": 1 },
+        "ids_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "synthetic_count": { "type": "integer", "minimum": 0 }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "task_id": { "const": "DOC-AI-01" } } },
+      "then": { "properties": { "unit_of_sample": { "const": "document_version_classification" } } }
+    },
+    {
+      "if": { "properties": { "task_id": { "const": "DOC-AI-02" } } },
+      "then": { "properties": { "unit_of_sample": { "const": "document_version_schema_extraction" } } }
+    },
+    {
+      "if": {
+        "properties": {
+          "manifest_status": { "const": "approved_g1" },
+          "task_id": { "const": "DOC-AI-01" }
+        }
+      },
+      "then": {
+        "properties": {
+          "double_annotation": {
+            "properties": {
+              "reviewed_fraction": { "minimum": 0.2 },
+              "agreement_score": { "type": "number" }
+            }
+          },
+          "counts": {
+            "properties": {
+              "independent_document_families": { "minimum": 2000 }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "manifest_status": { "const": "approved_g1" },
+          "task_id": { "const": "DOC-AI-02" }
+        }
+      },
+      "then": {
+        "properties": {
+          "double_annotation": {
+            "properties": {
+              "reviewed_fraction": { "minimum": 0.2 },
+              "agreement_score": { "type": "number" }
+            }
+          },
+          "counts": {
+            "properties": {
+              "independent_document_families": { "minimum": 500 },
+              "layout_variant_count": { "minimum": 20 },
+              "unseen_test_variant_count": { "minimum": 5 }
+            }
+          },
+          "parser_and_schema_spec": {
+            "properties": {
+              "schema_codes": { "minItems": 3 }
+            }
+          },
+          "leakage_audit": {
+            "required": ["cross_split_unseen_layout_overlap"],
+            "properties": {
+              "cross_split_unseen_layout_overlap": { "const": 0 }
+            }
+          },
+          "splits": {
+            "properties": {
+              "test": {
+                "properties": {
+                  "document_count": { "minimum": 100 }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

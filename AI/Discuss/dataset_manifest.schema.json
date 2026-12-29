@@ -1,0 +1,356 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://erp-core.local/schemas/discuss/dataset_manifest.schema.json",
+  "title": "Discuss AI Dataset Manifest Schema",
+  "description": "JSON Schema draft-07 cho hồ sơ dataset và split hashes của DSC-AI-01 (tóm tắt thread có trích dẫn) và DSC-AI-02 (trích hành động, người nhận, thời hạn). Đáp ứng DATA-01..04; không lưu PII hay mẫu dữ liệu gốc trong manifest.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "manifest_status",
+    "module",
+    "task_id",
+    "dataset_name",
+    "dataset_version",
+    "source",
+    "consent_and_license",
+    "privacy_attestation",
+    "unit_of_sample",
+    "collection_window",
+    "cutoff_policy",
+    "counts",
+    "checksums",
+    "splits",
+    "leakage_audit",
+    "label_distribution",
+    "double_annotation",
+    "exclusions",
+    "hard_case_coverage",
+    "third_party_api_used"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "manifest_status": {
+      "type": "string",
+      "enum": ["draft_no_data", "pending_g1_review", "approved_g1", "deprecated"]
+    },
+    "module": {
+      "type": "string",
+      "const": "Discuss"
+    },
+    "task_id": {
+      "type": "string",
+      "enum": ["DSC-AI-01", "DSC-AI-02"]
+    },
+    "dataset_name": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 120
+    },
+    "dataset_version": {
+      "type": "string",
+      "pattern": "^v?[0-9]+\\.[0-9]+\\.[0-9]+(-[a-zA-Z0-9._-]+)?$"
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["origin_type", "owner_or_url", "collected_at", "erp_entity_mapping", "synthetic_data_policy"],
+      "properties": {
+        "origin_type": {
+          "type": "string",
+          "enum": ["internal_consented", "public_benchmark", "hybrid_real_plus_synthetic_train_only"]
+        },
+        "owner_or_url": {
+          "type": "string",
+          "minLength": 3
+        },
+        "collected_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "erp_entity_mapping": {
+          "type": "string",
+          "minLength": 10,
+          "description": "Giải thích cách ánh xạ thực thể nguồn sang dsc_channels, dsc_messages, dsc_message_revisions, dsc_channel_members."
+        },
+        "synthetic_data_policy": {
+          "type": "string",
+          "enum": ["none", "train_or_stress_test_only"],
+          "description": "Cấm dùng tập test toàn dữ liệu tự sinh theo rule (DATA-01)."
+        },
+        "shared_with_task_id": {
+          "type": ["string", "null"],
+          "enum": ["DSC-AI-01", "DSC-AI-02", null],
+          "description": "Nếu dùng chung dữ liệu gốc với tác vụ Discuss khác, phải khai báo để không cộng trùng mẫu (DATA-04)."
+        }
+      }
+    },
+    "consent_and_license": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["license_name", "consent_recorded", "commercial_or_academic_scope", "approved_by", "evidence_ref"],
+      "properties": {
+        "license_name": { "type": "string", "minLength": 2 },
+        "consent_recorded": { "type": "boolean" },
+        "commercial_or_academic_scope": { "type": "string", "minLength": 3 },
+        "approved_by": { "type": "string", "minLength": 2 },
+        "evidence_ref": { "type": "string", "minLength": 3 }
+      }
+    },
+    "privacy_attestation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pii_scrubbed", "customer_data_excluded_from_git", "external_annotation_forbidden", "redaction_method"],
+      "properties": {
+        "pii_scrubbed": { "type": "boolean" },
+        "customer_data_excluded_from_git": { "type": "boolean", "const": true },
+        "external_annotation_forbidden": { "type": "boolean", "const": true },
+        "redaction_method": { "type": "string", "minLength": 3 }
+      }
+    },
+    "unit_of_sample": {
+      "type": "string",
+      "enum": ["message_thread_snapshot", "conversation_thread_with_actions"],
+      "description": "DSC-AI-01 dùng message_thread_snapshot; DSC-AI-02 dùng conversation_thread_with_actions."
+    },
+    "collection_window": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["start_at", "end_at", "default_timezone"],
+      "properties": {
+        "start_at": { "type": "string", "format": "date-time" },
+        "end_at": { "type": "string", "format": "date-time" },
+        "default_timezone": { "type": "string", "minLength": 3 }
+      }
+    },
+    "cutoff_policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["as_of_field", "revisions_snapshot_applied", "deleted_or_retracted_excluded", "relative_date_anchor"],
+      "properties": {
+        "as_of_field": { "type": "string", "minLength": 2 },
+        "revisions_snapshot_applied": { "type": "boolean" },
+        "deleted_or_retracted_excluded": { "type": "boolean" },
+        "relative_date_anchor": { "type": "string", "minLength": 3 }
+      }
+    },
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["raw_records", "cleaned_records", "independent_threads", "excluded_records"],
+      "properties": {
+        "raw_records": { "type": "integer", "minimum": 0 },
+        "cleaned_records": { "type": "integer", "minimum": 0 },
+        "independent_threads": { "type": "integer", "minimum": 0 },
+        "action_instances": { "type": "integer", "minimum": 0 },
+        "no_action_threads": { "type": "integer", "minimum": 0 },
+        "unanswerable_or_conflicting_threads": { "type": "integer", "minimum": 0 },
+        "excluded_records": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "checksums": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["algorithm", "dataset_archive_sha256", "schema_spec_sha256", "split_ids_sha256"],
+      "properties": {
+        "algorithm": { "type": "string", "const": "sha256" },
+        "dataset_archive_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "schema_spec_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "split_ids_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+      }
+    },
+    "splits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["strategy", "group_key", "split_before_augmentation", "train", "validation", "test"],
+      "properties": {
+        "strategy": {
+          "type": "string",
+          "enum": ["group_holdout", "temporal_holdout", "group_plus_temporal_rolling"]
+        },
+        "group_key": {
+          "type": "string",
+          "minLength": 3,
+          "description": "Ví dụ: channel_id:root_thread_id hoặc conversation_cluster_id."
+        },
+        "rolling_origin_folds": { "type": "integer", "minimum": 0 },
+        "split_before_augmentation": { "type": "boolean", "const": true },
+        "test_locked_at": { "type": ["string", "null"], "format": "date-time" },
+        "train": { "$ref": "#/definitions/splitEntry" },
+        "validation": { "$ref": "#/definitions/splitEntry" },
+        "test": { "$ref": "#/definitions/splitEntry" }
+      }
+    },
+    "leakage_audit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "cross_split_thread_overlap",
+        "near_duplicate_pairs_checked",
+        "post_cutoff_messages_absent",
+        "retracted_body_absent",
+        "audited_by",
+        "audited_at"
+      ],
+      "properties": {
+        "cross_split_thread_overlap": { "type": "integer", "const": 0 },
+        "near_duplicate_pairs_checked": { "type": "boolean" },
+        "post_cutoff_messages_absent": { "type": "boolean" },
+        "retracted_body_absent": { "type": "boolean" },
+        "audited_by": { "type": "string", "minLength": 2 },
+        "audited_at": { "type": "string", "format": "date-time" },
+        "notes": { "type": "string" }
+      }
+    },
+    "label_distribution": {
+      "type": "object",
+      "description": "Phân bố nhãn tổng và theo từng split (không được rỗng ở trạng thái approved_g1).",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["total", "train", "validation", "test"],
+        "properties": {
+          "total": { "type": "integer", "minimum": 0 },
+          "train": { "type": "integer", "minimum": 0 },
+          "validation": { "type": "integer", "minimum": 0 },
+          "test": { "type": "integer", "minimum": 0 }
+        }
+      }
+    },
+    "double_annotation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reviewed_fraction", "metric_name", "agreement_score", "adjudication_process", "model_labels_used_as_truth"],
+      "properties": {
+        "reviewed_fraction": { "type": "number", "minimum": 0, "maximum": 1 },
+        "metric_name": { "type": "string", "enum": ["cohen_kappa", "krippendorff_alpha", "span_f1", "exact_match"] },
+        "agreement_score": { "type": ["number", "null"], "minimum": -1, "maximum": 1 },
+        "adjudication_process": { "type": "string", "minLength": 5 },
+        "model_labels_used_as_truth": { "type": "boolean", "const": false }
+      }
+    },
+    "exclusions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["reason_code", "description", "count"],
+        "properties": {
+          "reason_code": { "type": "string", "minLength": 2 },
+          "description": { "type": "string", "minLength": 3 },
+          "count": { "type": "integer", "minimum": 0 }
+        }
+      }
+    },
+    "hard_case_coverage": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "description": "Số lượng mẫu test cho từng nhóm ca khó bắt buộc (vd: sarcasm, negation, decision_changed, deleted_msg, multi_topic, lost_access; hoặc relative_date, unmentioned_owner, deadline_changed, cancelled, question_not_commitment)."
+    },
+    "third_party_api_used": {
+      "type": "boolean",
+      "const": false,
+      "description": "LOCAL-01: cấm dùng API bên thứ ba để thu thập, gán nhãn, đánh giá hoặc huấn luyện."
+    }
+  },
+  "definitions": {
+    "splitEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["thread_count", "split_ratio", "ids_sha256", "synthetic_count"],
+      "properties": {
+        "thread_count": { "type": "integer", "minimum": 0 },
+        "instance_count": { "type": "integer", "minimum": 0 },
+        "split_ratio": { "type": "number", "minimum": 0, "maximum": 1 },
+        "ids_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "synthetic_count": { "type": "integer", "minimum": 0 }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "task_id": { "const": "DSC-AI-01" } } },
+      "then": { "properties": { "unit_of_sample": { "const": "message_thread_snapshot" } } }
+    },
+    {
+      "if": { "properties": { "task_id": { "const": "DSC-AI-02" } } },
+      "then": { "properties": { "unit_of_sample": { "const": "conversation_thread_with_actions" } } }
+    },
+    {
+      "if": {
+        "properties": {
+          "manifest_status": { "const": "approved_g1" },
+          "task_id": { "const": "DSC-AI-01" }
+        }
+      },
+      "then": {
+        "properties": {
+          "double_annotation": {
+            "properties": {
+              "reviewed_fraction": { "minimum": 0.2 },
+              "agreement_score": { "type": "number" }
+            }
+          },
+          "counts": {
+            "required": ["unanswerable_or_conflicting_threads"],
+            "properties": {
+              "independent_threads": { "minimum": 500 }
+            }
+          },
+          "splits": {
+            "properties": {
+              "test": {
+                "properties": {
+                  "thread_count": { "minimum": 100 }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "manifest_status": { "const": "approved_g1" },
+          "task_id": { "const": "DSC-AI-02" }
+        }
+      },
+      "then": {
+        "properties": {
+          "double_annotation": {
+            "properties": {
+              "reviewed_fraction": { "minimum": 0.2 },
+              "agreement_score": { "type": "number" }
+            }
+          },
+          "counts": {
+            "required": ["action_instances", "no_action_threads"],
+            "properties": {
+              "independent_threads": { "minimum": 500 },
+              "action_instances": { "minimum": 1000 },
+              "no_action_threads": { "minimum": 1 }
+            }
+          },
+          "splits": {
+            "properties": {
+              "test": {
+                "properties": {
+                  "thread_count": { "minimum": 100 }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}
