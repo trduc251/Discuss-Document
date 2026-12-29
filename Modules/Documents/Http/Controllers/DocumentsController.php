@@ -347,7 +347,7 @@ final class DocumentsController
             throw $e;
         }
         if ($v->render_status->value === 'pending') {
-            RenderText::dispatch($v->id)->onQueue('documents');
+            RenderText::dispatch($v->id)->onQueue('documents')->afterCommit();
         }
 
         return $this->open($v->document_id);
