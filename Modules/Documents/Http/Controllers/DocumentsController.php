@@ -12,9 +12,12 @@ use Modules\Documents\Models\Document;
 use Modules\Documents\Models\DocumentVersion;
 use Modules\Documents\Models\Folder;
 use Modules\Documents\Models\Permission;
+use Modules\Documents\Services\DocumentAccessService;
 
 final class DocumentsController
 {
+    public function __construct(private readonly DocumentAccessService $access) {}
+
     private function folders()
     {
         return Folder::where('owner_id', auth()->id())->where('status', 'active');
@@ -22,16 +25,12 @@ final class DocumentsController
 
     private function grants()
     {
-        return Permission::where(['resource_type' => 'document', 'subject_type' => 'user'])
-            ->whereNull('revoked_at')->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', now()));
+        return $this->access->activeGrants('document');
     }
 
     private function visible(string $action = 'view')
     {
-        $ids = $this->grants()->where('subject_id', (string) auth()->id())
-            ->whereJsonContains('actions_json', $action)->select('resource_id');
-
-        return Document::where('status', 'active')->where(fn ($q) => $q->where('owner_id', auth()->id())->orWhereIn('id', $ids));
+        return $this->access->visibleDocumentsQuery((int) auth()->id(), $action);
     }
 
     private function owned(Request $r, bool $archived = false): Document
@@ -263,11 +262,12 @@ final class DocumentsController
 
     public function download(int $id)
     {
-        $version = DocumentVersion::where('storage_status','stored')->findOrFail($id);
-        $this->visible('download')->findOrFail($version->document_id);
-        $this->audit('document',$version->document_id,'download',['version' => $id]);
+        $version = DocumentVersion::where('storage_status', 'stored')->findOrFail($id);
+        $document = $this->visible('download')->findOrFail($version->document_id);
+        abort_unless($this->access->canDownloadVersion((int) auth()->id(), $document->code, $version->version_no), 404);
+        $this->audit('document', $version->document_id, 'download', ['version' => $id]);
 
-        return Storage::disk('local')->download($version->storage_path,$version->original_filename,
+        return Storage::disk('local')->download($version->storage_path, $version->original_filename,
             ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
     }
 }
