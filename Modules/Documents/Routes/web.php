@@ -11,6 +11,7 @@ Route::prefix('modules/documents')->name('modules.documents.')
     ->controller(Workspace::class)->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('/folders', 'folder')->name('folder');
+        Route::post('/folders/access', 'folderAccess')->name('folderAccess');
         Route::post('/move', 'move')->name('move');
         Route::post('/upload', 'upload')->name('upload');
         Route::post('/current', 'selectVersion')->name('selectVersion');

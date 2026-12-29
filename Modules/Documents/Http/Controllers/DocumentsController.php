@@ -41,10 +41,18 @@ final class DocumentsController
         return $doc;
     }
 
-    private function audit($type, $id, $action, $details = []): void
+    private function audit($type, $id, $action, $details = [], $before = null, ?string $reason = null): void
     {
-        DB::table('doc_audit_logs')->insert(['entity_type' => $type, 'entity_id' => $id, 'actor_id' => auth()->id(),
-            'action' => $action, 'after_state' => json_encode($details), 'created_at' => now()]);
+        DB::table('doc_audit_logs')->insert([
+            'entity_type' => $type,
+            'entity_id' => $id,
+            'actor_id' => auth()->id(),
+            'action' => $action,
+            'before_state' => $before !== null ? json_encode($before) : null,
+            'after_state' => json_encode($details),
+            'reason' => $reason,
+            'created_at' => now(),
+        ]);
     }
 
     private function open($id)
@@ -64,12 +72,26 @@ final class DocumentsController
     public function index(Request $r)
     {
         $r->validate(['q' => 'nullable|string|max:150', 'scope' => 'nullable|in:archived,shared', 'folder' => 'nullable|integer']);
+        $userId = (int) auth()->id();
         $folders = $this->folders()->orderBy('name')->get()->keyBy('id');
-        $folder = $r->filled('folder') ? $folders->get($r->integer('folder')) : null;
+        $sharedFolderIds = $this->access->visibleFolderIdsForUser($userId, 'view');
+        $sharedFolders = $sharedFolderIds !== []
+            ? Folder::whereIn('id', $sharedFolderIds)
+                ->where('owner_id', '!=', $userId)
+                ->where('status', 'active')
+                ->orderBy('name')
+                ->get()
+                ->keyBy('id')
+            : collect();
+        $folder = $r->filled('folder') ? ($folders->get($r->integer('folder')) ?? $sharedFolders->get($r->integer('folder'))) : null;
         abort_if($r->filled('folder') && ! $folder, 404);
+        $folderOwner = $folder && (int) $folder->owner_id === $userId;
+        $folderShared = $folderOwner
+            ? User::whereIn('id', $this->access->activeGrants('folder')->where('resource_id', $folder->id)->pluck('subject_id'))->pluck('email', 'id')
+            : collect();
         $archived = $r->scope === 'archived';
-        $query = $archived ? Document::where(['status' => 'archived', 'owner_id' => auth()->id()]) : $this->visible();
-        $documents = $query->with('currentVersion')->when($r->scope === 'shared', fn ($q) => $q->where('owner_id', '!=', auth()->id()))
+        $query = $archived ? Document::where(['status' => 'archived', 'owner_id' => $userId]) : $this->visible();
+        $documents = $query->with('currentVersion')->when($r->scope === 'shared', fn ($q) => $q->where('owner_id', '!=', $userId))
             ->when($folder, fn ($q) => $q->where('folder_id', $folder->id))
             ->when($r->filled('q'), fn ($q) => $q->where('title', 'like', '%'.$r->q.'%'))
             ->latest('updated_at')->simplePaginate(30)->withQueryString();
@@ -79,10 +101,10 @@ final class DocumentsController
         abort_if($document && ! $selected, 404);
         $preview = $this->preview($selected);
         $compare = $document && $selected->id != $document->current_version_id ? $this->preview($versions->get($document->current_version_id)) : null;
-        $owner = $document && $document->owner_id == auth()->id();
+        $owner = $document && (int) $document->owner_id === $userId;
         $shared = $owner ? User::whereIn('id', $this->grants()->where('resource_id', $document->id)->pluck('subject_id'))->pluck('email', 'id') : collect();
 
-        return view('documents::workspace', compact('folders', 'folder', 'documents', 'document', 'versions', 'selected', 'preview', 'compare', 'owner', 'shared', 'archived'));
+        return view('documents::workspace', compact('folders', 'sharedFolders', 'folder', 'folderOwner', 'folderShared', 'documents', 'document', 'versions', 'selected', 'preview', 'compare', 'owner', 'shared', 'archived'));
     }
 
     public function folder(Request $r)
@@ -96,17 +118,74 @@ final class DocumentsController
             if ($this->folders()->where(['parent_id' => $parent?->id, 'name' => $r->name])->exists()) {
                 throw ValidationException::withMessages(['name' => 'Tên thư mục đã tồn tại ở đây.']);
             }
-            $f = Folder::forceCreate(['name' => $r->name, 'parent_id' => $parent?->id, 'depth' => $parent ? $parent->depth + 1 : 0,
-                'owner_id' => auth()->id(), 'inherit_acl' => false, 'code' => bin2hex(random_bytes(12))]);
-            $this->audit('folder', $f->id, 'create');
+            $f = Folder::forceCreate([
+                'name' => $r->name,
+                'parent_id' => $parent?->id,
+                'depth' => $parent ? $parent->depth + 1 : 0,
+                'owner_id' => auth()->id(),
+                'inherit_acl' => $parent !== null,
+                'code' => bin2hex(random_bytes(12)),
+            ]);
+            $this->audit('folder', $f->id, 'create', ['parent_id' => $parent?->id, 'inherit_acl' => $parent !== null]);
 
             return to_route('modules.documents.index', ['folder' => $f->id]);
         });
     }
 
+    public function folderAccess(Request $r)
+    {
+        $r->validate([
+            'folder' => 'required|integer',
+            'email' => 'required_without:revoke|email',
+            'revoke' => 'nullable|integer',
+        ]);
+
+        return DB::transaction(function () use ($r) {
+            $folder = $this->folders()->lockForUpdate()->findOrFail($r->integer('folder'));
+            if ($r->filled('revoke')) {
+                $uid = $r->integer('revoke');
+                $this->access->activeGrants('folder')
+                    ->where(['resource_id' => $folder->id, 'subject_id' => (string) $uid])
+                    ->firstOrFail()
+                    ->forceFill(['revoked_at' => now()])
+                    ->save();
+                $this->audit('folder', $folder->id, 'revoke', ['user' => $uid]);
+            } else {
+                $user = User::where('email', $r->email)->first();
+                if (! $user || (int) $user->id === (int) auth()->id() || ! $user->can('access Documents')) {
+                    throw ValidationException::withMessages(['email' => 'Chọn tài khoản khác có quyền Documents.']);
+                }
+                $perm = Permission::where([
+                    'resource_type' => 'folder',
+                    'resource_id' => $folder->id,
+                    'subject_type' => 'user',
+                    'subject_id' => (string) $user->id,
+                ])->first() ?? new Permission;
+                $perm->forceFill([
+                    'resource_type' => 'folder',
+                    'resource_id' => $folder->id,
+                    'subject_type' => 'user',
+                    'subject_id' => (string) $user->id,
+                    'actions_json' => ['view', 'download'],
+                    'granted_by' => auth()->id(),
+                    'expires_at' => null,
+                    'revoked_at' => null,
+                ])->save();
+                $this->audit('folder', $folder->id, 'share', ['user' => $user->id]);
+            }
+
+            return to_route('modules.documents.index', ['folder' => $folder->id]);
+        });
+    }
+
     public function move(Request $r)
     {
-        $r->validate(['folder' => 'nullable|integer', 'document' => 'nullable|integer', 'target' => 'nullable|integer']);
+        $r->validate([
+            'folder' => 'nullable|integer',
+            'document' => 'nullable|integer',
+            'target' => 'nullable|integer',
+            'confirm_acl' => 'nullable|boolean',
+        ]);
 
         return DB::transaction(function () use ($r) {
             $tree = $this->folders()->orderBy('id')->lockForUpdate()->get()->keyBy('id');
@@ -115,8 +194,23 @@ final class DocumentsController
             if ($r->filled('document')) {
                 $doc = $this->owned($r);
                 abort_unless($target && $tree->has($doc->folder_id), 404);
+                $beforeFolderId = (int) $doc->folder_id;
+                $beforeUsers = $this->access->effectiveUserIdsForDocument($doc, $beforeFolderId);
+                $afterUsers = $this->access->effectiveUserIdsForDocument($doc, (int) $target->id);
+                $added = array_diff($afterUsers, $beforeUsers);
+                if ($added !== [] && ! $r->boolean('confirm_acl')) {
+                    throw ValidationException::withMessages([
+                        'confirm_acl' => 'Di chuyển tài liệu làm mở rộng quyền truy cập cho người dùng mới. Vui lòng xác nhận (confirm_acl=1).',
+                    ]);
+                }
                 $doc->update(['folder_id' => $target->id]);
-                $this->audit('document', $doc->id, 'move', ['target' => $target->id]);
+                $this->audit(
+                    'document',
+                    $doc->id,
+                    'move',
+                    ['folder_id' => (int) $target->id, 'effective_users' => $afterUsers, 'confirm_acl' => $r->boolean('confirm_acl')],
+                    ['folder_id' => $beforeFolderId, 'effective_users' => $beforeUsers]
+                );
 
                 return $this->open($doc->id);
             }
@@ -132,6 +226,19 @@ final class DocumentsController
             if ($this->folders()->where('id', '!=', $folder->id)->where(['parent_id' => $target?->id, 'name' => $folder->name])->exists()) {
                 throw ValidationException::withMessages(['target' => 'Đích đã có thư mục cùng tên.']);
             }
+            $beforeParentId = $folder->parent_id ? (int) $folder->parent_id : null;
+            $beforeInherited = $folder->inherit_acl
+                ? $this->access->inheritedUserIdsFromParent($beforeParentId, (int) auth()->id())
+                : [];
+            $afterInherited = $folder->inherit_acl
+                ? $this->access->inheritedUserIdsFromParent($target?->id ? (int) $target->id : null, (int) auth()->id())
+                : [];
+            $added = array_diff($afterInherited, $beforeInherited);
+            if ($added !== [] && ! $r->boolean('confirm_acl')) {
+                throw ValidationException::withMessages([
+                    'confirm_acl' => 'Di chuyển thư mục làm mở rộng quyền kế thừa cho người dùng mới. Vui lòng xác nhận (confirm_acl=1).',
+                ]);
+            }
             $folder->forceFill(['parent_id' => $target?->id, 'depth' => $target ? $target->depth + 1 : 0])->save();
             $children = $tree->groupBy('parent_id');
             $queue = [$folder];
@@ -141,7 +248,13 @@ final class DocumentsController
                     $queue[] = $child;
                 }
             }
-            $this->audit('folder', $folder->id, 'move', ['target' => $target?->id]);
+            $this->audit(
+                'folder',
+                $folder->id,
+                'move',
+                ['parent_id' => $target?->id, 'inherited_users' => $afterInherited, 'confirm_acl' => $r->boolean('confirm_acl')],
+                ['parent_id' => $beforeParentId, 'inherited_users' => $beforeInherited]
+            );
 
             return to_route('modules.documents.index', ['folder' => $folder->id]);
         });
@@ -167,7 +280,7 @@ final class DocumentsController
                     return $old;
                 }
                 $doc ??= Document::forceCreate(['code' => bin2hex(random_bytes(16)), 'owner_id' => auth()->id(),
-                    'folder_id' => $folder->id, 'title' => $r->title, 'visibility' => 'restricted']);
+                    'folder_id' => $folder->id, 'title' => $r->title, 'visibility' => 'inherit']);
                 $path = $file->store('documents/files', 'local');
                 abort_unless($path, 500);
                 $text = in_array($file->getMimeType(), ['text/plain', 'text/markdown'], true);

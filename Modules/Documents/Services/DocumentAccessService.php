@@ -7,11 +7,14 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Modules\Documents\Contracts\DocumentAccessContract;
 use Modules\Documents\Enums\DocumentStatus;
+use Modules\Documents\Enums\DocumentVisibility;
+use Modules\Documents\Enums\FolderStatus;
 use Modules\Documents\Enums\PermissionResourceType;
 use Modules\Documents\Enums\PermissionSubjectType;
 use Modules\Documents\Enums\VersionStorageStatus;
 use Modules\Documents\Models\Document;
 use Modules\Documents\Models\DocumentVersion;
+use Modules\Documents\Models\Folder;
 use Modules\Documents\Models\Permission;
 
 final class DocumentAccessService implements DocumentAccessContract
@@ -45,6 +48,175 @@ final class DocumentAccessService implements DocumentAccessContract
     }
 
     /**
+     * Walk upward from $folderId through active folders, stopping AFTER the first
+     * folder with inherit_acl = false. Guards against cycles.
+     *
+     * @return list<int>
+     */
+    public function ancestorAclChain(int $folderId): array
+    {
+        $folders = Folder::query()
+            ->where('status', FolderStatus::Active->value)
+            ->get(['id', 'parent_id', 'inherit_acl'])
+            ->keyBy('id');
+
+        $chain = [];
+        $visited = [];
+        $currentId = $folderId;
+
+        while ($currentId && ! isset($visited[$currentId])) {
+            $folder = $folders->get($currentId);
+            if (! $folder) {
+                break;
+            }
+            $visited[$currentId] = true;
+            $chain[] = (int) $folder->id;
+
+            if (! $folder->inherit_acl) {
+                break;
+            }
+
+            $currentId = $folder->parent_id ? (int) $folder->parent_id : 0;
+        }
+
+        return $chain;
+    }
+
+    /**
+     * Folder IDs from which a document inherits permissions (empty when restricted).
+     *
+     * @return list<int>
+     */
+    public function effectiveFolderIdsForDocument(Document $document, ?int $folderIdOverride = null): array
+    {
+        if ($document->visibility === DocumentVisibility::Restricted) {
+            return [];
+        }
+
+        $folderId = $folderIdOverride ?? (int) $document->folder_id;
+        if ($folderId <= 0) {
+            return [];
+        }
+
+        return $this->ancestorAclChain($folderId);
+    }
+
+    /**
+     * Active folder IDs visible to $userId via direct folder grants plus active
+     * descendant folders whose inherit_acl chain remains unbroken.
+     *
+     * @return list<int>
+     */
+    public function visibleFolderIdsForUser(int $userId, string $action = 'view'): array
+    {
+        if (! $this->isModuleActive()) {
+            return [];
+        }
+
+        $directlyGranted = $this->activeGrants(PermissionResourceType::Folder)
+            ->where('subject_id', (string) $userId)
+            ->whereJsonContains('actions_json', $action)
+            ->pluck('resource_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        if ($directlyGranted === []) {
+            return [];
+        }
+
+        $folders = Folder::query()
+            ->where('status', FolderStatus::Active->value)
+            ->get(['id', 'parent_id', 'inherit_acl'])
+            ->keyBy('id');
+
+        $childrenByParent = $folders->groupBy(fn (Folder $f) => (int) ($f->parent_id ?? 0));
+
+        $result = [];
+        $queue = [];
+
+        foreach ($directlyGranted as $folderId) {
+            if ($folders->has($folderId) && ! isset($result[$folderId])) {
+                $result[$folderId] = true;
+                $queue[] = $folderId;
+            }
+        }
+
+        while ($currentId = array_shift($queue)) {
+            foreach ($childrenByParent->get($currentId, []) as $child) {
+                $childId = (int) $child->id;
+                if (! $child->inherit_acl || isset($result[$childId])) {
+                    continue;
+                }
+                $result[$childId] = true;
+                $queue[] = $childId;
+            }
+        }
+
+        return array_keys($result);
+    }
+
+    /**
+     * Effective non-owner user IDs who have any active grant on a document
+     * (direct document grant + inherited folder grants when not restricted).
+     *
+     * @return list<int>
+     */
+    public function effectiveUserIdsForDocument(Document $document, ?int $folderIdOverride = null): array
+    {
+        $ownerId = (int) $document->owner_id;
+
+        $userIds = $this->activeGrants(PermissionResourceType::Document)
+            ->where('resource_id', $document->id)
+            ->pluck('subject_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        $folderIds = $this->effectiveFolderIdsForDocument($document, $folderIdOverride);
+        if ($folderIds !== []) {
+            $inherited = $this->activeGrants(PermissionResourceType::Folder)
+                ->whereIn('resource_id', $folderIds)
+                ->pluck('subject_id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+            $userIds = array_merge($userIds, $inherited);
+        }
+
+        $unique = array_values(array_unique(array_filter($userIds, fn (int $id) => $id > 0 && $id !== $ownerId)));
+        sort($unique);
+
+        return $unique;
+    }
+
+    /**
+     * Non-owner user IDs who have access to a folder via grants on its ancestor
+     * chain (excluding the folder's own direct grants), when inherit_acl is true.
+     *
+     * @return list<int>
+     */
+    public function inheritedUserIdsFromParent(?int $parentId, int $excludeOwnerId): array
+    {
+        if (! $parentId || $parentId <= 0) {
+            return [];
+        }
+
+        $chain = $this->ancestorAclChain($parentId);
+        if ($chain === []) {
+            return [];
+        }
+
+        $userIds = $this->activeGrants(PermissionResourceType::Folder)
+            ->whereIn('resource_id', $chain)
+            ->pluck('subject_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        $unique = array_values(array_unique(array_filter($userIds, fn (int $id) => $id > 0 && $id !== $excludeOwnerId)));
+        sort($unique);
+
+        return $unique;
+    }
+
+    /**
      * @return Builder<Document>
      */
     public function visibleDocumentsQuery(int $userId, string $action = 'view'): Builder
@@ -58,9 +230,21 @@ final class DocumentAccessService implements DocumentAccessContract
             ->whereJsonContains('actions_json', $action)
             ->select('resource_id');
 
+        $inheritedFolderIds = $this->visibleFolderIdsForUser($userId, $action);
+
         return Document::query()
             ->where('status', DocumentStatus::Active->value)
-            ->where(fn ($q) => $q->where('owner_id', $userId)->orWhereIn('id', $directIds));
+            ->where(function ($q) use ($userId, $directIds, $inheritedFolderIds) {
+                $q->where('owner_id', $userId)
+                    ->orWhereIn('id', $directIds);
+
+                if ($inheritedFolderIds !== []) {
+                    $q->orWhere(function ($sub) use ($inheritedFolderIds) {
+                        $sub->where('visibility', '!=', DocumentVisibility::Restricted->value)
+                            ->whereIn('folder_id', $inheritedFolderIds);
+                    });
+                }
+            });
     }
 
     public function canAccessDocument(int $userId, Document $document, string $action = 'view'): bool
@@ -75,8 +259,23 @@ final class DocumentAccessService implements DocumentAccessContract
             return true;
         }
 
-        return $this->activeGrants(PermissionResourceType::Document)
+        $hasDirect = $this->activeGrants(PermissionResourceType::Document)
             ->where('resource_id', $document->id)
+            ->where('subject_id', (string) $userId)
+            ->whereJsonContains('actions_json', $action)
+            ->exists();
+
+        if ($hasDirect) {
+            return true;
+        }
+
+        $folderIds = $this->effectiveFolderIdsForDocument($document);
+        if ($folderIds === []) {
+            return false;
+        }
+
+        return $this->activeGrants(PermissionResourceType::Folder)
+            ->whereIn('resource_id', $folderIds)
             ->where('subject_id', (string) $userId)
             ->whereJsonContains('actions_json', $action)
             ->exists();

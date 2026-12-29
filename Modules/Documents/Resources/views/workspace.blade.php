@@ -87,13 +87,28 @@ $walk('');
 <select name="parent" aria-label="Thư mục cha"><option value="">Cấp cao nhất</option>
 @foreach($list as $f)<option value="{{ $f->id }}" @selected($folder?->id==$f->id)>{{ str_repeat('· ',$f->depth).$f->name }}</option>@endforeach</select>
 <button class="primary">Tạo thư mục</button></form></details>
-@if($folder)
+@if($folder && $folderOwner)
 <details><summary>Di chuyển thư mục này</summary>
 <form class="stack" method="post" action="/modules/documents/move">@csrf
 <input type="hidden" name="folder" value="{{ $folder->id }}">
 <select name="target" aria-label="Chuyển đến"><option value="">Cấp cao nhất</option>
 @foreach($list as $f)@if($folder->id!=$f->id)<option value="{{ $f->id }}">{{ str_repeat('· ',$f->depth).$f->name }}</option>@endif @endforeach</select>
+<label class="hint"><input type="checkbox" name="confirm_acl" value="1"> Xác nhận mở rộng quyền nếu có</label>
 <button>Chuyển thư mục</button></form></details>
+<details><summary>Chia sẻ thư mục</summary>
+<form class="stack" method="post" action="/modules/documents/folders/access">@csrf
+<input type="hidden" name="folder" value="{{ $folder->id }}">
+<input type="email" required placeholder="Email tài khoản Documents" name="email"><button>Cấp quyền</button></form>
+@foreach($folderShared as $id=>$email)
+<form class="spread" method="post" action="/modules/documents/folders/access">@csrf<input type="hidden" name="folder" value="{{ $folder->id }}"><small>{{ $email }}</small><button class="quiet danger" name="revoke" value="{{ $id }}">Thu hồi</button></form>
+@endforeach
+</details>
+@endif
+@if(isset($sharedFolders) && $sharedFolders->count())
+<hr><h3>Được chia sẻ với tôi</h3>
+@foreach($sharedFolders as $sf)
+<a class="item {{ $folder?->id==$sf->id?'on':'' }}" href="?folder={{ $sf->id }}">▱ {{ $sf->name }}</a>
+@endforeach
 @endif
 </aside>
 <section class="pad">
@@ -136,7 +151,7 @@ $walk('');
 @endforeach</div></div>
 <details><summary>Di chuyển hoặc lưu trữ</summary>
 <form class="row" method="post" action="/modules/documents/move">@csrf<input type="hidden" name="document" value="{{ $document->id }}">
-<select name="target" aria-label="Thư mục đích">@foreach($list as $f)<option value="{{ $f->id }}" @selected($document->folder_id==$f->id)>{{ str_repeat('· ',$f->depth).$f->name }}</option>@endforeach</select><button>Di chuyển</button></form>
+<select name="target" aria-label="Thư mục đích">@foreach($list as $f)<option value="{{ $f->id }}" @selected($document->folder_id==$f->id)>{{ str_repeat('· ',$f->depth).$f->name }}</option>@endforeach</select><label class="hint"><input type="checkbox" name="confirm_acl" value="1"> Xác nhận mở rộng quyền nếu có</label><button>Di chuyển</button></form>
 <hr><form class="row" method="post" action="/modules/documents/archive">@csrf<input type="hidden" name="document" value="{{ $document->id }}"><button name="archived" value="1" class="danger">Lưu trữ và thu hồi mọi chia sẻ</button><small>Khôi phục sẽ không tự cấp lại quyền.</small></form>
 </details>
 @endif
@@ -145,7 +160,7 @@ $walk('');
 <form method="get" class="row">@if($folder)<input type="hidden" name="folder" value="{{ $folder->id }}">@endif
 @if(request('scope'))<input type="hidden" name="scope" value="{{ request('scope') }}">@endif
 <input type="search" name="q" placeholder="Tìm theo tên tài liệu" value="{{ request('q') }}"><button>Tìm</button></form></div>
-@if(count($folders)&&!request('scope'))
+@if(count($folders)&&!request('scope')&&(!$folder||$folderOwner))
 <details class="panel" @if(!$documents->count()&&!request('q')) open @endif><summary>＋ Tải tài liệu mới</summary>
 <form method="post" class="stack" enctype="multipart/form-data" action="/modules/documents/upload">@csrf
 <input type="hidden" name="request_id" value="{{ Str::uuid() }}">
