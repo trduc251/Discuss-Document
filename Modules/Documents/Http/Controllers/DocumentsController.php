@@ -33,10 +33,11 @@ final class DocumentsController
         return $this->access->visibleDocumentsQuery((int) auth()->id(), $action);
     }
 
-    private function owned(Request $r, bool $archived = false): Document
+    private function owned(Request $r, bool $archived = false, ?array $allowedStatuses = null): Document
     {
         $doc = Document::where('owner_id', auth()->id())->lockForUpdate()->findOrFail($r->integer('document'));
-        abort_unless($doc->status->value === 'active' || ($archived && $doc->status->value === 'archived'), 409);
+        $allowed = $allowedStatuses ?? ($archived ? ['active', 'archived'] : ['active']);
+        abort_unless(in_array($doc->status->value, $allowed, true), 409);
 
         return $doc;
     }
@@ -71,7 +72,7 @@ final class DocumentsController
 
     public function index(Request $r)
     {
-        $r->validate(['q' => 'nullable|string|max:150', 'scope' => 'nullable|in:archived,shared', 'folder' => 'nullable|integer']);
+        $r->validate(['q' => 'nullable|string|max:150', 'scope' => 'nullable|in:archived,shared,trash', 'folder' => 'nullable|integer']);
         $userId = (int) auth()->id();
         $folders = $this->folders()->orderBy('name')->get()->keyBy('id');
         $sharedFolderIds = $this->access->visibleFolderIdsForUser($userId, 'view');
@@ -90,7 +91,12 @@ final class DocumentsController
             ? User::whereIn('id', $this->access->activeGrants('folder')->where('resource_id', $folder->id)->pluck('subject_id'))->pluck('email', 'id')
             : collect();
         $archived = $r->scope === 'archived';
-        $query = $archived ? Document::where(['status' => 'archived', 'owner_id' => $userId]) : $this->visible();
+        $trashed = $r->scope === 'trash';
+        $query = $archived
+            ? Document::where(['status' => 'archived', 'owner_id' => $userId])
+            : ($trashed
+                ? Document::where('owner_id', $userId)->whereIn('status', ['trashed', 'pending_purge'])
+                : $this->visible());
         $documents = $query->with('currentVersion')->when($r->scope === 'shared', fn ($q) => $q->where('owner_id', '!=', $userId))
             ->when($folder, fn ($q) => $q->where('folder_id', $folder->id))
             ->when($r->filled('q'), fn ($q) => $q->where('title', 'like', '%'.$r->q.'%'))
@@ -104,7 +110,7 @@ final class DocumentsController
         $owner = $document && (int) $document->owner_id === $userId;
         $shared = $owner ? User::whereIn('id', $this->grants()->where('resource_id', $document->id)->pluck('subject_id'))->pluck('email', 'id') : collect();
 
-        return view('documents::workspace', compact('folders', 'sharedFolders', 'folder', 'folderOwner', 'folderShared', 'documents', 'document', 'versions', 'selected', 'preview', 'compare', 'owner', 'shared', 'archived'));
+        return view('documents::workspace', compact('folders', 'sharedFolders', 'folder', 'folderOwner', 'folderShared', 'documents', 'document', 'versions', 'selected', 'preview', 'compare', 'owner', 'shared', 'archived', 'trashed'));
     }
 
     public function folder(Request $r)
@@ -370,6 +376,81 @@ final class DocumentsController
             $this->audit('document', $doc->id, $archive ? 'archive' : 'restore');
 
             return $archive ? to_route('modules.documents.index', ['scope' => 'archived']) : $this->open($doc->id);
+        });
+    }
+
+    public function trash(Request $r)
+    {
+        $r->validate(['document' => 'required|integer', 'reason' => 'nullable|string|max:255']);
+
+        return DB::transaction(function () use ($r) {
+            $doc = $this->owned($r, false, ['active', 'archived']);
+            $before = ['status' => $doc->status->value];
+            $this->grants()->where('resource_id', $doc->id)->update(['revoked_at' => now()]);
+            $doc->shareLinks()->whereNull('revoked_at')->update(['revoked_at' => now()]);
+            $doc->forceFill(['status' => 'trashed'])->save();
+            $this->audit('document', $doc->id, 'trash', ['status' => 'trashed'], $before, $r->input('reason'));
+
+            return to_route('modules.documents.index', ['scope' => 'trash']);
+        });
+    }
+
+    public function restore(Request $r)
+    {
+        $r->validate(['document' => 'required|integer', 'reason' => 'nullable|string|max:255']);
+
+        return DB::transaction(function () use ($r) {
+            $doc = $this->owned($r, false, ['trashed']);
+            $before = ['status' => $doc->status->value];
+            $doc->forceFill(['status' => 'active', 'archived_at' => null])->save();
+            $this->audit('document', $doc->id, 'restore_from_trash', ['status' => 'active'], $before, $r->input('reason'));
+
+            return $this->open($doc->id);
+        });
+    }
+
+    public function purgeRequest(Request $r)
+    {
+        $r->validate(['document' => 'required|integer', 'reason' => 'nullable|string|max:255']);
+
+        return DB::transaction(function () use ($r) {
+            $doc = $this->owned($r, false, ['trashed']);
+            abort_if($doc->retention_hold, 409, 'Tài liệu đang bị giữ lưu trữ, không thể đề nghị xóa.');
+            $before = ['status' => $doc->status->value, 'retention_hold' => (bool) $doc->retention_hold];
+            $doc->forceFill(['status' => 'pending_purge'])->save();
+            $this->audit('document', $doc->id, 'purge_request', ['status' => 'pending_purge'], $before, $r->input('reason'));
+
+            return to_route('modules.documents.index', ['scope' => 'trash']);
+        });
+    }
+
+    public function retention(Request $r)
+    {
+        $r->validate([
+            'document' => 'required|integer',
+            'retention_hold' => 'required|boolean',
+            'reason' => 'required|string|max:255',
+        ]);
+
+        return DB::transaction(function () use ($r) {
+            $doc = $this->owned($r, false, ['active', 'archived', 'trashed', 'pending_purge']);
+            $hold = $r->boolean('retention_hold');
+            $before = ['retention_hold' => (bool) $doc->retention_hold];
+            $doc->forceFill(['retention_hold' => $hold])->save();
+            $this->audit(
+                'document',
+                $doc->id,
+                $hold ? 'retention_on' : 'retention_off',
+                ['retention_hold' => $hold],
+                $before,
+                $r->input('reason')
+            );
+
+            return in_array($doc->status->value, ['trashed', 'pending_purge'], true)
+                ? to_route('modules.documents.index', ['scope' => 'trash'])
+                : ($doc->status->value === 'archived'
+                    ? to_route('modules.documents.index', ['scope' => 'archived'])
+                    : $this->open($doc->id));
         });
     }
 

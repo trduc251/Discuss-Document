@@ -66,6 +66,7 @@ blockquote{margin:6px 0;border-left:3px solid var(--accent);color:var(--muted);p
 <a class="item {{ !request('scope')&&!$folder?'on':'' }}" href="/modules/documents">▤　Tất cả tài liệu</a>
 <a class="item {{ request('scope')==='shared'?'on':'' }}" href="?scope=shared">↗　Được chia sẻ với tôi</a>
 <a class="item {{ $archived?'on':'' }}" href="?scope=archived">◫　Đã lưu trữ</a>
+<a class="item {{ $trashed?'on':'' }}" href="?scope=trash">⌫　Thùng rác</a>
 <hr><h3>Thư mục của tôi</h3>
 @php
 $tree=$folders->groupBy('parent_id');
@@ -153,10 +154,12 @@ $walk('');
 <form class="row" method="post" action="/modules/documents/move">@csrf<input type="hidden" name="document" value="{{ $document->id }}">
 <select name="target" aria-label="Thư mục đích">@foreach($list as $f)<option value="{{ $f->id }}" @selected($document->folder_id==$f->id)>{{ str_repeat('· ',$f->depth).$f->name }}</option>@endforeach</select><label class="hint"><input type="checkbox" name="confirm_acl" value="1"> Xác nhận mở rộng quyền nếu có</label><button>Di chuyển</button></form>
 <hr><form class="row" method="post" action="/modules/documents/archive">@csrf<input type="hidden" name="document" value="{{ $document->id }}"><button name="archived" value="1" class="danger">Lưu trữ và thu hồi mọi chia sẻ</button><small>Khôi phục sẽ không tự cấp lại quyền.</small></form>
+<hr><form class="row" method="post" action="/modules/documents/trash">@csrf<input type="hidden" name="document" value="{{ $document->id }}"><input class="grow" name="reason" placeholder="Lý do chuyển thùng rác" maxlength="255"><button class="danger">Chuyển vào thùng rác</button></form>
+<hr><form class="row" method="post" action="/modules/documents/retention">@csrf<input type="hidden" name="document" value="{{ $document->id }}"><input type="hidden" name="retention_hold" value="{{ $document->retention_hold ? 0 : 1 }}"><input class="grow" name="reason" placeholder="Lý do thay đổi giữ lưu trữ" required maxlength="255"><button>{{ $document->retention_hold ? 'Tắt giữ lưu trữ' : 'Bật giữ lưu trữ' }}</button></form>
 </details>
 @endif
 @else
-<div class="spread"><h1>{{ $folder?->name ?? ($archived?'Đã lưu trữ':(request('scope')==='shared'?'Được chia sẻ với tôi':'Tất cả tài liệu')) }}</h1>
+<div class="spread"><h1>{{ $folder?->name ?? ($archived?'Đã lưu trữ':($trashed?'Thùng rác':(request('scope')==='shared'?'Được chia sẻ với tôi':'Tất cả tài liệu'))) }}</h1>
 <form method="get" class="row">@if($folder)<input type="hidden" name="folder" value="{{ $folder->id }}">@endif
 @if(request('scope'))<input type="hidden" name="scope" value="{{ request('scope') }}">@endif
 <input type="search" name="q" placeholder="Tìm theo tên tài liệu" value="{{ request('q') }}"><button>Tìm</button></form></div>
@@ -172,10 +175,16 @@ $walk('');
 @forelse($documents as $doc)
 <div class="spread line" style="padding:18px 0">
 <div class="avatar">▤</div><div class="grow">
-@if($archived)<b>{{ $doc->title }}</b>@else<a href="?document={{ $doc->id }}"><b>{{ $doc->title }}</b></a>@endif
-<p class="hint">{{ $doc->currentVersion?->original_filename }} · {{ $doc->updated_at->format('d/m/Y H:i') }}</p></div>
-<span class="tag">V{{ $doc->currentVersion?->version_no }}</span>
+@if($archived||$trashed)<b>{{ $doc->title }}</b>@else<a href="?document={{ $doc->id }}"><b>{{ $doc->title }}</b></a>@endif
+<p class="hint">{{ $doc->currentVersion?->original_filename }} · {{ $doc->updated_at->format('d/m/Y H:i') }}@if($doc->retention_hold) · Đang giữ lưu trữ@endif</p></div>
+<span class="tag">{{ $trashed ? ($doc->status->value==='pending_purge'?'Chờ xóa':'Thùng rác') : 'V'.$doc->currentVersion?->version_no }}</span>
 @if($archived)<form method="post" action="/modules/documents/archive">@csrf<input type="hidden" name="document" value="{{ $doc->id }}"><button name="archived" value="0">Khôi phục</button></form>
+@elseif($trashed)
+@if($doc->status->value==='trashed')
+<form method="post" action="/modules/documents/restore">@csrf<input type="hidden" name="document" value="{{ $doc->id }}"><button>Khôi phục</button></form>
+<form method="post" action="/modules/documents/purge-request">@csrf<input type="hidden" name="document" value="{{ $doc->id }}"><input name="reason" placeholder="Lý do" maxlength="255"><button class="danger">Đề nghị xóa</button></form>
+@endif
+<form method="post" action="/modules/documents/retention">@csrf<input type="hidden" name="document" value="{{ $doc->id }}"><input type="hidden" name="retention_hold" value="{{ $doc->retention_hold ? 0 : 1 }}"><input name="reason" placeholder="Lý do giữ lưu trữ" required maxlength="255"><button>{{ $doc->retention_hold ? 'Tắt giữ' : 'Giữ lưu trữ' }}</button></form>
 @else<small>{{ $doc->owner_id==auth()->id()?'Của tôi':'Được chia sẻ' }}</small>@endif</div>
 @empty
 <div class="empty"><div class="mark">▤</div><h2>{{ request('q')?'Không tìm thấy tài liệu':'Chưa có tài liệu' }}</h2>

@@ -17,5 +17,9 @@ Route::prefix('modules/documents')->name('modules.documents.')
         Route::post('/current', 'selectVersion')->name('selectVersion');
         Route::post('/access', 'share')->name('share');
         Route::post('/archive', 'archive')->name('archive');
+        Route::post('/trash', 'trash')->name('trash');
+        Route::post('/restore', 'restore')->name('restore');
+        Route::post('/purge-request', 'purgeRequest')->name('purgeRequest');
+        Route::post('/retention', 'retention')->name('retention');
         Route::get('/versions/{id}', 'download')->name('download');
     });
