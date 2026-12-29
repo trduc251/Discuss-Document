@@ -8,7 +8,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Modules\Discuss\Models\AttachmentRevocation;
 use Modules\Discuss\Models\Channel;
+use Modules\Discuss\Models\MessageAttachment;
 
 final class DiscussController
 {
@@ -26,10 +28,18 @@ final class DiscussController
         return $c;
     }
 
-    private function audit($id, $action, $details = []): void
+    private function audit($id, $action, $details = [], ?string $reason = null, ?array $before = null, string $entityType = 'channel'): void
     {
-        DB::table('dsc_audit_logs')->insert(['entity_type' => 'channel', 'entity_id' => $id,
-            'actor_id' => auth()->id(), 'action' => $action, 'after_state' => json_encode($details), 'created_at' => now()]);
+        DB::table('dsc_audit_logs')->insert([
+            'entity_type' => $entityType,
+            'entity_id' => $id,
+            'actor_id' => auth()->id(),
+            'action' => $action,
+            'before_state' => $before !== null ? json_encode($before) : null,
+            'after_state' => json_encode($details),
+            'reason' => $reason !== null ? Str::limit($reason, 255, '') : null,
+            'created_at' => now(),
+        ]);
     }
 
     private function open($id)
@@ -60,8 +70,14 @@ final class DiscussController
         $alerts = $channel ? DB::table('dsc_notifications')->where('user_id', auth()->id())
             ->where('channel_id', $channel->id)->whereNull('read_at')->whereNotNull('message_id')
             ->pluck('kind', 'message_id') : collect();
+        $attachmentIds = $messages ? $messages->getCollection()->flatMap(fn ($m) => $m->attachments->pluck('id'))->all() : [];
+        $revocations = $attachmentIds ? DB::table('dsc_attachment_revocations')
+            ->whereIn('attachment_id', $attachmentIds)->get()->groupBy('attachment_id') : collect();
+        $myRevokedAttachments = $attachmentIds ? DB::table('dsc_attachment_revocations')
+            ->whereIn('attachment_id', $attachmentIds)->where('user_id', auth()->id())
+            ->whereNull('reinstated_at')->pluck('attachment_id')->all() : [];
 
-        return view('discuss::workspace', compact('alerts', 'channels', 'channel', 'members', 'messages', 'unread'));
+        return view('discuss::workspace', compact('alerts', 'channels', 'channel', 'members', 'messages', 'unread', 'revocations', 'myRevokedAttachments'));
     }
 
     public function create(Request $r)
@@ -211,5 +227,76 @@ final class DiscussController
 
         return Storage::disk('local')->download($a->storage_path,$a->original_name,
             ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
+    }
+
+    public function revokeAttachment(Request $r)
+    {
+        $r->validate([
+            'attachment' => 'required|integer',
+            'channel' => 'nullable|integer',
+            'user' => 'required|integer',
+            'reason' => 'nullable|string|max:255',
+            'reinstate' => 'nullable|boolean',
+        ]);
+
+        return DB::transaction(function () use ($r) {
+            $attachment = MessageAttachment::lockForUpdate()->findOrFail($r->integer('attachment'));
+            if ($r->filled('channel') && $r->integer('channel') !== (int) $attachment->channel_id) {
+                abort(404);
+            }
+            $c = $this->joined()->lockForUpdate()->findOrFail($attachment->channel_id);
+            abort_unless($c->owner_id == auth()->id() || $attachment->uploaded_by == auth()->id(), 403);
+
+            $targetId = $r->integer('user');
+            $isMember = $c->members()->where('user_id', $targetId)->exists();
+            if (! $isMember) {
+                throw ValidationException::withMessages(['user' => 'Thành viên không thuộc kênh này.']);
+            }
+
+            $reinstate = $r->boolean('reinstate');
+            $reason = $r->filled('reason') ? trim((string) $r->input('reason')) : null;
+            $rev = AttachmentRevocation::where('attachment_id', $attachment->id)
+                ->where('user_id', $targetId)
+                ->lockForUpdate()
+                ->first();
+            $before = $rev ? [
+                'revoked_at' => $rev->revoked_at?->toIso8601String(),
+                'reinstated_at' => $rev->reinstated_at?->toIso8601String(),
+                'reason' => $rev->reason,
+            ] : null;
+
+            if ($reinstate) {
+                if ($rev && $rev->reinstated_at === null) {
+                    $rev->forceFill([
+                        'reinstated_at' => now(),
+                        'reason' => $reason ?? $rev->reason,
+                    ])->save();
+                    $this->audit($attachment->id, 'attachment_reinstate', [
+                        'channel' => $c->id,
+                        'attachment' => $attachment->id,
+                        'user' => $targetId,
+                        'reinstated_at' => $rev->reinstated_at->toIso8601String(),
+                    ], $reason, $before, 'attachment');
+                }
+            } else {
+                $rev ??= new AttachmentRevocation;
+                $rev->forceFill([
+                    'attachment_id' => $attachment->id,
+                    'user_id' => $targetId,
+                    'reason' => $reason,
+                    'revoked_by' => auth()->id(),
+                    'revoked_at' => now(),
+                    'reinstated_at' => null,
+                ])->save();
+                $this->audit($attachment->id, 'attachment_revoke', [
+                    'channel' => $c->id,
+                    'attachment' => $attachment->id,
+                    'user' => $targetId,
+                    'revoked_at' => $rev->revoked_at->toIso8601String(),
+                ], $reason, $before, 'attachment');
+            }
+
+            return $this->open($c->id);
+        });
     }
 }

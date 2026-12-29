@@ -16,5 +16,6 @@ Route::prefix('modules/discuss')->name('modules.discuss.')
         Route::post('/messages', 'send')->name('send');
         Route::post('/revise', 'revise')->name('revise');
         Route::get('/attachments/{id}', 'download')->name('download');
+        Route::post('/attachments/revoke', 'revokeAttachment')->name('attachments.revoke');
         Route::post('/read', 'read')->name('read');
     });

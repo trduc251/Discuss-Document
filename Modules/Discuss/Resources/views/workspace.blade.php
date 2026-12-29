@@ -130,7 +130,32 @@ blockquote{margin:6px 0;border-left:3px solid var(--accent);color:var(--muted);p
 @else
 @if($m->replyTo)<blockquote>↳ {{ Str::limit($m->replyTo->body ?: 'Tin đã thu hồi',160) }}</blockquote>@endif
 <p class="text">{{ $m->body }}</p>
-@foreach($m->attachments as $file)<a href="/modules/discuss/attachments/{{ $file->id }}">↓ {{ $file->original_name }}</a>@endforeach
+@foreach($m->attachments as $file)
+@php($canManageAtt = $channel->owner_id == auth()->id() || $file->uploaded_by == auth()->id())
+@php($attRevokedForMe = in_array($file->id, $myRevokedAttachments ?? [], true))
+@php($attRevs = ($revocations[$file->id] ?? collect())->keyBy('user_id'))
+<div>
+@if($attRevokedForMe)<small class="danger">Tệp đã bị thu hồi quyền truy cập</small>
+@else<a href="/modules/discuss/attachments/{{ $file->id }}">↓ {{ $file->original_name }}</a>@endif
+@if($canManageAtt && count($members) > 1)
+<details><summary>Quyền tệp</summary>
+<form method="post" action="/modules/discuss/attachments/revoke" class="row">@csrf
+<input type="hidden" name="channel" value="{{ $channel->id }}">
+<input type="hidden" name="attachment" value="{{ $file->id }}">
+<select name="user" aria-label="Thành viên" required>
+@foreach($members as $mid=>$mname)@if($mid!=auth()->id())<option value="{{ $mid }}">{{ $mname }}@if(isset($attRevs[$mid]) && !$attRevs[$mid]->reinstated_at) (đã thu hồi)@endif</option>@endif @endforeach
+</select>
+<input name="reason" maxlength="255" placeholder="Lý do" aria-label="Lý do">
+<button class="quiet danger" name="reinstate" value="0">Thu hồi</button>
+<button class="quiet" name="reinstate" value="1">Khôi phục</button>
+</form>
+@foreach($attRevs as $uid=>$revRow)
+@if(!$revRow->reinstated_at)<small class="hint">Đã thu hồi: {{ $members[$uid] ?? ('#'.$uid) }}@if($revRow->reason) — {{ $revRow->reason }}@endif</small>@endif
+@endforeach
+</details>
+@endif
+</div>
+@endforeach
 @if(!$channel->archived_at)
 <div class="row"><button class="quiet" type="button" data-reply="{{ $m->id }}" data-name="{{ $who }}">Trả lời</button>
 @if($m->author_id==auth()->id())
