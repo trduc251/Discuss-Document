@@ -6,4 +6,5 @@ Nguồn chính là Discuss/ tại commit 1eca6e6. Mã nguồn tích hợp nằm 
 - Cổng kiểm tra gồm module.active, auth, can:access Discuss và quyền trên từng bản ghi. Phạm vi thử nghiệm một đơn vị trên máy cá nhân, chưa áp dụng chính sách liên đơn vị. Không tự động xoá dữ liệu.
 - Migrations kế thừa từ bản Laravel cục bộ. Sao lưu DB và storage/app/private trước khi cập nhật, chạy migrate trên DB riêng, phục hồi cả hai từ cùng bản sao khi cần. Không rollback có dữ liệu thật.
 - Kiểm thử luồng hợp lệ và truy cập sai quyền trên SQLite tách biệt. MF-06 và MF-07 giữ hợp đồng AI, chưa có checkpoint hoặc kết quả nghiệm thu.
+- P1.1 hardening (`2026_12_29_000001_harden_discuss_schema`): kiểm tra dữ liệu chéo kênh trước khi thêm index cho `dsc_channel_members`, `dsc_messages`, `dsc_notifications`, `dsc_audit_logs`; siết `$fillable`, tự động gán timestamp bắt buộc và khóa sửa/xóa trên `AuditLog` & `MessageRevision`. Có `down()` rollback bảo toàn dữ liệu; mới kiểm thử trên SQLite in-memory.
 

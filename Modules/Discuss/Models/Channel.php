@@ -12,15 +12,9 @@ class Channel extends Model
     protected $table = 'dsc_channels';
 
     protected $fillable = [
-        'slug',
         'name',
         'purpose',
         'visibility',
-        'status',
-        'owner_id',
-        'row_version',
-        'archived_at',
-        'archived_by',
     ];
 
     protected function casts(): array

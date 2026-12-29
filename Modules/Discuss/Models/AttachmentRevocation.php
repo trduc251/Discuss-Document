@@ -12,13 +12,15 @@ class AttachmentRevocation extends Model
     public $timestamps = false;
 
     protected $fillable = [
-        'attachment_id',
-        'user_id',
         'reason',
-        'revoked_by',
-        'revoked_at',
-        'reinstated_at',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (self $revocation): void {
+            $revocation->revoked_at ??= now();
+        });
+    }
 
     protected function casts(): array
     {

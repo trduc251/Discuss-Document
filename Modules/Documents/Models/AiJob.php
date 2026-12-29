@@ -12,23 +12,7 @@ class AiJob extends Model
 {
     protected $table = 'doc_ai_jobs';
 
-    protected $fillable = [
-        'document_id',
-        'version_id',
-        'task_code',
-        'requested_by',
-        'idempotency_key',
-        'input_snapshot_hash',
-        'model_version',
-        'checkpoint_sha256',
-        'schema_version',
-        'status',
-        'confidence',
-        'output_payload',
-        'error_message',
-        'started_at',
-        'finished_at',
-    ];
+    protected $fillable = [];
 
     protected function casts(): array
     {

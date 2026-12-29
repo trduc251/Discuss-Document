@@ -13,15 +13,15 @@ class Notification extends Model
     public $timestamps = false;
 
     protected $fillable = [
-        'event_key',
-        'user_id',
-        'channel_id',
-        'message_id',
-        'kind',
-        'read_at',
         'muted',
-        'created_at',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (self $notification): void {
+            $notification->created_at ??= now();
+        });
+    }
 
     protected function casts(): array
     {

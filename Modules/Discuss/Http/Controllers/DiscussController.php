@@ -69,8 +69,8 @@ final class DiscussController
         $data = $r->validate(['name' => 'required|string|max:160', 'purpose' => 'nullable|string|max:500']);
 
         return DB::transaction(function () use ($data) {
-            $channel = Channel::create($data + ['owner_id' => auth()->id(), 'slug' => Str::uuid()->toString(), 'visibility' => 'private']);
-            $channel->members()->create(['user_id' => auth()->id(), 'role' => 'owner', 'joined_at' => now()]);
+            $channel = Channel::forceCreate($data + ['owner_id' => auth()->id(), 'slug' => Str::uuid()->toString(), 'visibility' => 'private']);
+            $channel->members()->forceCreate(['user_id' => auth()->id(), 'role' => 'owner', 'joined_at' => now()]);
             $this->audit($channel->id, 'create');
 
             return $this->open($channel->id);
@@ -87,7 +87,7 @@ final class DiscussController
                 $id = $r->integer('remove');
                 abort_if($id == $c->owner_id, 403);
                 $c->members()->where('user_id', $id)->where('status', 'active')->firstOrFail()
-                    ->update(['status' => 'removed', 'removed_at' => now()]);
+                    ->forceFill(['status' => 'removed', 'removed_at' => now()])->save();
                 DB::table('dsc_notifications')->where(['channel_id' => $c->id, 'user_id' => $id])->update(['read_at' => now()]);
                 $this->audit($c->id, 'remove', ['user' => $id]);
             } else {
@@ -97,7 +97,7 @@ final class DiscussController
                 }
                 $entry = $c->members()->firstOrNew(['user_id' => $user->id]);
                 if (! $entry->exists || $entry->removed_at) {
-                    $entry->fill(['added_by' => auth()->id(), 'joined_at' => now(), 'removed_at' => null, 'status' => 'active', 'role' => 'member'])->save();
+                    $entry->forceFill(['added_by' => auth()->id(), 'joined_at' => now(), 'removed_at' => null, 'status' => 'active', 'role' => 'member'])->save();
                     $this->notify($c->id, $user->id, 'channel_invite');
                     $this->audit($c->id, 'invite', ['user' => $user->id]);
                 }
@@ -130,8 +130,8 @@ final class DiscussController
         return DB::transaction(function () use ($r) {
             $c = $this->channel($r, true, true);
             $archived = $r->boolean('archived');
-            $c->update(['status' => $archived ? 'archived' : 'active', 'archived_at' => $archived ? now() : null,
-                'archived_by' => $archived ? auth()->id() : null]);
+            $c->forceFill(['status' => $archived ? 'archived' : 'active', 'archived_at' => $archived ? now() : null,
+                'archived_by' => $archived ? auth()->id() : null])->save();
             $this->audit($c->id, $archived ? 'archive' : 'reopen');
 
             return $this->open($c->id);
@@ -155,11 +155,11 @@ final class DiscussController
                 }
                 $reply = $r->filled('reply') ? $c->messages()->where('status', '!=', 'retracted')->findOrFail($r->integer('reply')) : null;
                 $mention = $r->filled('mention') ? $c->members()->where('status', 'active')->where('user_id', $r->integer('mention'))->firstOrFail() : null;
-                $m = $c->messages()->create($key + ['body' => $r->body, 'reply_to_id' => $reply?->id, 'sent_at' => now(), 'code' => bin2hex(random_bytes(16))]);
+                $m = $c->messages()->forceCreate($key + ['body' => $r->body, 'reply_to_id' => $reply?->id, 'sent_at' => now(), 'code' => bin2hex(random_bytes(16))]);
                 if ($file = $r->file('attachment')) {
                     $path = $file->store('discuss', 'local');
                     abort_unless($path, 500);
-                    $m->attachments()->create(['source_type' => 'local_upload', 'channel_id' => $c->id, 'storage_path' => $path,
+                    $m->attachments()->forceCreate(['source_type' => 'local_upload', 'channel_id' => $c->id, 'storage_path' => $path,
                         'original_name' => Str::limit($file->getClientOriginalName(), 230), 'mime_type' => $file->getMimeType(),
                         'size_bytes' => $file->getSize(), 'sha256' => hash_file('sha256', $file->getRealPath()), 'uploaded_by' => auth()->id(), 'created_at' => now()]);
                 }
@@ -194,7 +194,7 @@ final class DiscussController
             $action = $r->boolean('retract') ? 'retract' : 'edit';
             DB::table('dsc_message_revisions')->insert(['message_id' => $m->id, 'body_snapshot' => $m->body,
                 'edit_version' => $m->edit_version, 'action' => $action, 'acted_by' => auth()->id(), 'created_at' => now()]);
-            $m->update(['body' => $action === 'edit' ? $r->body : '', 'status' => $action === 'edit' ? 'edited' : 'retracted', 'edit_version' => $m->edit_version + 1]);
+            $m->forceFill(['body' => $action === 'edit' ? $r->body : '', 'status' => $action === 'edit' ? 'edited' : 'retracted', 'edit_version' => $m->edit_version + 1])->save();
             $this->audit($c->id, $action, ['message' => $m->id]);
 
             return $this->open($c->id);

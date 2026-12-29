@@ -14,20 +14,15 @@ class MessageAttachment extends Model
     public $timestamps = false;
 
     protected $fillable = [
-        'message_id',
-        'channel_id',
-        'source_type',
-        'storage_path',
         'original_name',
-        'mime_type',
-        'size_bytes',
-        'sha256',
-        'ext_module',
-        'ext_record_id',
-        'ext_version_id',
-        'uploaded_by',
-        'created_at',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (self $attachment): void {
+            $attachment->created_at ??= now();
+        });
+    }
 
     protected function casts(): array
     {

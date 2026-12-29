@@ -13,21 +13,7 @@ class AiJob extends Model
     protected $table = 'dsc_ai_jobs';
 
     protected $fillable = [
-        'channel_id',
-        'task_code',
-        'requested_by',
-        'idempotency_key',
-        'input_snapshot_hash',
         'cutoff_at',
-        'model_version',
-        'checkpoint_sha256',
-        'schema_version',
-        'status',
-        'confidence',
-        'output_payload',
-        'error_message',
-        'started_at',
-        'finished_at',
     ];
 
     protected function casts(): array

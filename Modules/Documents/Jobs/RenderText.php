@@ -29,7 +29,7 @@ final class RenderText implements ShouldQueue
             throw new \RuntimeException('Sai checksum hoặc thiếu dữ liệu.');
         }
         if (! mb_check_encoding($raw, 'UTF-8') || str_contains($raw, "\0")) {
-            $version->update(['render_status' => 'failed', 'render_error' => 'Cần văn bản UTF-8.']);
+            $version->forceFill(['render_status' => 'failed', 'render_error' => 'Cần văn bản UTF-8.'])->save();
 
             return;
         }
@@ -37,7 +37,7 @@ final class RenderText implements ShouldQueue
         if (! $disk->put($path, str_replace(["\r\n", "\r"], "\n", $raw))) {
             throw new \RuntimeException('Không lưu được bản xem.');
         }
-        $version->update(['render_status' => 'ready', 'parser_version' => 'text-utf8-v1', 'markdown_path' => $path, 'render_error' => null]);
+        $version->forceFill(['render_status' => 'ready', 'parser_version' => 'text-utf8-v1', 'markdown_path' => $path, 'render_error' => null])->save();
     }
 
     public function failed(?\Throwable $e): void

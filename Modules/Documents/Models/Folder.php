@@ -13,20 +13,23 @@ class Folder extends Model
     protected $table = 'doc_folders';
 
     protected $fillable = [
-        'code',
         'parent_id',
         'name',
         'visibility',
         'inherit_acl',
-        'owner_id',
-        'status',
-        'depth',
-        'row_version',
     ];
+
+    protected static function booted(): void
+    {
+        static::saving(function (self $folder): void {
+            $folder->parent_scope_id = $folder->parent_id ?? 0;
+        });
+    }
 
     protected function casts(): array
     {
         return [
+            'parent_scope_id' => 'integer',
             'visibility' => FolderVisibility::class,
             'inherit_acl' => 'boolean',
             'status' => FolderStatus::class,

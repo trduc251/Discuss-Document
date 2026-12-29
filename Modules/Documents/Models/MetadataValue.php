@@ -12,18 +12,10 @@ class MetadataValue extends Model
     protected $table = 'doc_metadata_values';
 
     protected $fillable = [
-        'document_id',
-        'version_id',
-        'schema_id',
-        'field_key',
-        'value_type',
         'value_json',
         'source_page',
         'source_line_start',
         'source_line_end',
-        'status',
-        'ai_suggestion_id',
-        'updated_by',
     ];
 
     protected function casts(): array

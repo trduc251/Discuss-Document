@@ -12,18 +12,9 @@ class AiActionDraft extends Model
     protected $table = 'dsc_ai_action_drafts';
 
     protected $fillable = [
-        'ai_job_id',
-        'channel_id',
         'title',
-        'owner_id',
         'due_at',
-        'detected_status',
-        'source_message_ids',
-        'confidence',
-        'decision_status',
         'decision_reason',
-        'decided_by',
-        'decided_at',
     ];
 
     protected function casts(): array

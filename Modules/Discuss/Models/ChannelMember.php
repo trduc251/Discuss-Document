@@ -14,14 +14,15 @@ class ChannelMember extends Model
     public $timestamps = false;
 
     protected $fillable = [
-        'channel_id',
         'user_id',
-        'role',
-        'status',
-        'joined_at',
-        'removed_at',
-        'added_by',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (self $member): void {
+            $member->joined_at ??= now();
+        });
+    }
 
     protected function casts(): array
     {
