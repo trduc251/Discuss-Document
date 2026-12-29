@@ -49,6 +49,10 @@ hr{border:0;border-top:1px solid var(--line);margin:16px 0}
 .msg:last-child{border:0}
 .text,pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:5px 0;font:inherit}
 pre{background:#f8f9fb;padding:16px;font:14px/1.6 Consolas,monospace;max-height:420px;overflow:auto;border-radius:9px}
+.md-preview{background:#f8f9fb;padding:16px;border-radius:9px;max-height:420px;overflow:auto;overflow-wrap:anywhere}
+.md-preview h1,.md-preview h2,.md-preview h3{margin:12px 0 6px}.md-preview p,.md-preview ul,.md-preview ol{margin:6px 0}
+.md-preview table{border-collapse:collapse;width:100%;margin:8px 0}.md-preview th,.md-preview td{border:1px solid var(--line);padding:6px 8px;text-align:left}
+.md-preview code{background:#edf0f4;padding:1px 4px;border-radius:4px;font:13px Consolas,monospace}.md-preview pre code{background:transparent;padding:0}
 blockquote{margin:6px 0;border-left:3px solid var(--accent);color:var(--muted);padding:5px 10px;font-size:14px;background:#f8f9fa;overflow-wrap:anywhere}
 .notice{padding:12px 18px;color:#a12831;background:#fff1ef}
 .split{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(270px,100%),1fr));gap:14px}
@@ -126,9 +130,11 @@ $walk('');
 <p class="hint">{{ $selected->created_at->format('H:i d/m/Y') }} · {{ $selected->change_note }}</p>
 <details><summary>Thông tin kiểm tra tệp</summary><p class="hint">SHA-256 · {{ $selected->sha256 }}</p><p class="hint">{{ $selected->mime_type }}</p></details>
 @if($preview!==null)
-<div class="split"><div><h3>Nội dung bản {{ $selected->version_no }}</h3><pre>{{ $preview }}</pre></div>
-@if($compare!==null)<div><h3>Bản hiện hành</h3><pre>{{ $compare }}</pre></div>@endif</div>
-<small>Xem trước văn bản gốc, tối đa 16.000 ký tự mỗi bản.</small>
+<div class="split"><div><h3>Nội dung bản {{ $selected->version_no }}</h3>
+@if($renderedPreview!==null)<div class="md-preview">{!! $renderedPreview !!}</div>@else<pre>{{ $preview }}</pre>@endif</div>
+@if($compare!==null)<div><h3>Bản hiện hành</h3>
+@if($renderedCompare!==null)<div class="md-preview">{!! $renderedCompare !!}</div>@else<pre>{{ $compare }}</pre>@endif</div>@endif</div>
+<small>Xem trước an toàn ({{ $renderedPreview!==null ? 'Markdown đã lọc XSS & chặn ảnh ngoài' : 'văn bản gốc' }}), tối đa 16.000 ký tự mỗi bản.</small>
 @else<p class="hint">{{ $selected->render_error ?: 'Đang xử lý văn bản. Tải lại trang sau vài giây.' }}</p>@endif
 </div>
 <h2>Lịch sử phiên bản</h2>
@@ -143,7 +149,7 @@ $walk('');
 <div class="panel"><h2>Thêm phiên bản</h2>
 <form class="stack" method="post" enctype="multipart/form-data" action="/modules/documents/upload">@csrf
 <input type="hidden" name="document" value="{{ $document->id }}"><input type="hidden" name="row_version" value="{{ $document->row_version }}"><input type="hidden" name="request_id" value="{{ Str::uuid() }}">
-<input type="file" name="file" aria-label="Phiên bản mới" accept=".md,.txt,.pdf,.png,.jpg,.jpeg" required>
+<input type="file" name="file" aria-label="Phiên bản mới" accept=".md,.txt,.docx,.pdf,.png,.jpg,.jpeg" required>
 <input name="note" placeholder="Lý do thay đổi" required maxlength="500"><button class="primary">Tải phiên bản mới</button></form></div>
 <div class="panel"><h2>Chia sẻ với tài khoản</h2>
 <small>Cho phép đọc và tải tất cả phiên bản, kể cả bản mới.</small>
@@ -171,8 +177,8 @@ $walk('');
 <input type="hidden" name="request_id" value="{{ Str::uuid() }}">
 <div class="row"><input class="grow" name="title" placeholder="Tên tài liệu" maxlength="255" required>
 <select class="grow" name="folder" aria-label="Thư mục" required>@foreach($list as $f)<option value="{{ $f->id }}" @selected($folder?->id==$f->id)>{{ str_repeat('· ',$f->depth).$f->name }}</option>@endforeach</select></div>
-<div class="row"><input class="grow" type="file" aria-label="Tệp" name="file" accept=".md,.txt,.pdf,.png,.jpg,.jpeg" required><button class="primary">Tải lên</button></div>
-<small>TXT, MD, PDF, PNG, JPG · tối đa 10 MB · Xem trước TXT và MD</small></form></details>
+<div class="row"><input class="grow" type="file" aria-label="Tệp" name="file" accept=".md,.txt,.docx,.pdf,.png,.jpg,.jpeg" required><button class="primary">Tải lên</button></div>
+<small>TXT, MD, DOCX, PDF, PNG, JPG · tối đa 10 MB · Xem trước TXT, MD và DOCX</small></form></details>
 @endif
 @forelse($documents as $doc)
 <div class="spread line" style="padding:18px 0">

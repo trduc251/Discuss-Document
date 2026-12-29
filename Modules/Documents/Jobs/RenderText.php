@@ -7,6 +7,7 @@ use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Storage;
 use Modules\Documents\Enums\VersionRenderStatus;
 use Modules\Documents\Models\DocumentVersion;
+use Modules\Documents\Services\DocxTextExtractor;
 
 final class RenderText implements ShouldQueue
 {
@@ -39,7 +40,38 @@ final class RenderText implements ShouldQueue
             throw new \RuntimeException('Sai checksum hoặc thiếu dữ liệu.');
         }
 
-        if (! mb_check_encoding($raw, 'UTF-8') || str_contains($raw, "\0")) {
+        $isDocx = $this->isDocxVersion($version);
+        $parserVersion = $isDocx ? 'docx-php-v1' : 'text-utf8-v1';
+
+        if ($isDocx) {
+            $tmp = tempnam(sys_get_temp_dir(), 'dd_docx_');
+            if ($tmp === false) {
+                throw new \RuntimeException('Không tạo được tệp tạm để đọc DOCX.');
+            }
+            try {
+                file_put_contents($tmp, $raw);
+                $text = (new DocxTextExtractor)->extractText($tmp);
+            } catch (\RuntimeException $e) {
+                DocumentVersion::whereKey($this->versionId)
+                    ->where('render_status', '!=', VersionRenderStatus::Ready->value)
+                    ->update([
+                        'render_status' => VersionRenderStatus::Failed->value,
+                        'parser_version' => $parserVersion,
+                        'markdown_path' => null,
+                        'render_error' => $e->getMessage(),
+                    ]);
+
+                return;
+            } finally {
+                if (is_file($tmp)) {
+                    @unlink($tmp);
+                }
+            }
+        } else {
+            $text = $raw;
+        }
+
+        if (! mb_check_encoding($text, 'UTF-8') || str_contains($text, "\0")) {
             DocumentVersion::whereKey($this->versionId)
                 ->where('render_status', '!=', VersionRenderStatus::Ready->value)
                 ->update([
@@ -50,14 +82,14 @@ final class RenderText implements ShouldQueue
             return;
         }
 
-        $normalized = str_replace(["\r\n", "\r"], "\n", $raw);
+        $normalized = str_replace(["\r\n", "\r"], "\n", $text);
         $warning = $this->detectWarning($normalized);
         if ($warning !== null) {
             DocumentVersion::whereKey($this->versionId)
                 ->where('render_status', '!=', VersionRenderStatus::Ready->value)
                 ->update([
                     'render_status' => VersionRenderStatus::Warning->value,
-                    'parser_version' => 'text-utf8-v1',
+                    'parser_version' => $parserVersion,
                     'markdown_path' => null,
                     'render_error' => $warning,
                 ]);
@@ -74,10 +106,18 @@ final class RenderText implements ShouldQueue
             ->where('render_status', '!=', VersionRenderStatus::Ready->value)
             ->update([
                 'render_status' => VersionRenderStatus::Ready->value,
-                'parser_version' => 'text-utf8-v1',
+                'parser_version' => $parserVersion,
                 'markdown_path' => $path,
                 'render_error' => null,
             ]);
+    }
+
+    private function isDocxVersion(DocumentVersion $version): bool
+    {
+        $ext = strtolower((string) pathinfo((string) $version->original_filename, PATHINFO_EXTENSION));
+
+        return $ext === 'docx'
+            || strtolower((string) $version->mime_type) === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
     }
 
     public function failed(?\Throwable $e): void

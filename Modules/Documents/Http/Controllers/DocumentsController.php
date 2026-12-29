@@ -14,10 +14,16 @@ use Modules\Documents\Models\DocumentVersion;
 use Modules\Documents\Models\Folder;
 use Modules\Documents\Models\Permission;
 use Modules\Documents\Services\DocumentAccessService;
+use Modules\Documents\Services\DocxTextExtractor;
+use Modules\Documents\Services\SafeMarkdownRenderer;
 
 final class DocumentsController
 {
-    public function __construct(private readonly DocumentAccessService $access) {}
+    public function __construct(
+        private readonly DocumentAccessService $access,
+        private readonly SafeMarkdownRenderer $markdown,
+        private readonly DocxTextExtractor $docx,
+    ) {}
 
     private function folders()
     {
@@ -123,11 +129,18 @@ final class DocumentsController
         $selected = $document ? $versions->get($r->integer('version') ?: $document->current_version_id) : null;
         abort_if($document && ! $selected, 404);
         $preview = $this->preview($selected);
-        $compare = $document && $selected->id != $document->current_version_id ? $this->preview($versions->get($document->current_version_id)) : null;
+        $currentVersion = $document ? $versions->get($document->current_version_id) : null;
+        $compare = $document && $selected->id != $document->current_version_id ? $this->preview($currentVersion) : null;
+        $renderedPreview = $preview !== null && SafeMarkdownRenderer::isMarkdownVersion($selected)
+            ? $this->markdown->render($preview)
+            : null;
+        $renderedCompare = $compare !== null && SafeMarkdownRenderer::isMarkdownVersion($currentVersion)
+            ? $this->markdown->render($compare)
+            : null;
         $owner = $document && (int) $document->owner_id === $userId;
         $shared = $owner ? User::whereIn('id', $this->grants()->where('resource_id', $document->id)->pluck('subject_id'))->pluck('email', 'id') : collect();
 
-        return view('documents::workspace', compact('folders', 'sharedFolders', 'folder', 'folderOwner', 'folderShared', 'documents', 'document', 'versions', 'selected', 'preview', 'compare', 'owner', 'shared', 'archived', 'trashed'));
+        return view('documents::workspace', compact('folders', 'sharedFolders', 'folder', 'folderOwner', 'folderShared', 'documents', 'document', 'versions', 'selected', 'preview', 'compare', 'renderedPreview', 'renderedCompare', 'owner', 'shared', 'archived', 'trashed'));
     }
 
     public function folder(Request $r)
@@ -296,15 +309,25 @@ final class DocumentsController
 
     public function upload(Request $r)
     {
-        $r->validate(['file' => 'required|file|max:10240|extensions:pdf,txt,md,png,jpg,jpeg|mimetypes:application/pdf,text/plain,text/markdown,image/png,image/jpeg',
+        $r->validate(['file' => 'required|file|max:10240|extensions:pdf,txt,md,docx,png,jpg,jpeg|mimetypes:application/pdf,text/plain,text/markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/zip,image/png,image/jpeg',
             'title' => 'required_without:document|nullable|string|max:255', 'folder' => 'required_without:document|integer',
             'document' => 'nullable|integer', 'note' => 'required_with:document|nullable|string|max:500',
             'request_id' => 'required|uuid', 'row_version' => 'nullable|integer']);
         $file = $r->file('file');
+        $ext = strtolower((string) pathinfo((string) $file->getClientOriginalName(), PATHINFO_EXTENSION));
+        $mime = strtolower((string) $file->getMimeType());
+        if ($ext === 'docx') {
+            $docxError = $this->docx->validateFile($file->getRealPath(), $file->getClientOriginalName(), $mime);
+            if ($docxError !== null) {
+                throw ValidationException::withMessages(['file' => $docxError]);
+            }
+        } elseif (in_array($mime, DocxTextExtractor::ALLOWED_MIMES, true)) {
+            throw ValidationException::withMessages(['file' => 'Định dạng MIME không khớp với phần mở rộng tệp.']);
+        }
         $path = null;
         $hash = hash_file('sha256', $file->getRealPath());
         try {
-            $v = DB::transaction(function () use ($r, $file, $hash, &$path) {
+            $v = DB::transaction(function () use ($r, $file, $hash, $ext, $mime, &$path) {
                 $folder = ! $r->filled('document') ? $this->folders()->lockForUpdate()->findOrFail($r->integer('folder')) : null;
                 $doc = ! $folder ? $this->owned($r) : null;
                 $old = DocumentVersion::where(['created_by' => auth()->id(), 'client_req_id' => $r->request_id])->first();
@@ -321,11 +344,15 @@ final class DocumentsController
                     'folder_id' => $folder->id, 'title' => $r->title, 'visibility' => 'inherit']);
                 $path = $file->store('documents/files', 'local');
                 abort_unless($path, 500);
-                $text = in_array($file->getMimeType(), ['text/plain', 'text/markdown'], true);
+                $extractable = in_array($mime, ['text/plain', 'text/markdown'], true) || $ext === 'docx';
+                $isPdf = $ext === 'pdf' || $mime === 'application/pdf';
+                $nonExtractableMessage = $isPdf
+                    ? 'Chưa có bộ đọc PDF/OCR cục bộ; chỉ lưu bản gốc.'
+                    : 'Chỉ có bản gốc. Xem trước hỗ trợ TXT, Markdown và DOCX.';
                 $v = $doc->versions()->forceCreate(['version_no' => 1 + $doc->versions()->max('version_no'), 'storage_path' => $path,
                     'original_filename' => mb_substr($file->getClientOriginalName(), 0, 240), 'mime_type' => $file->getMimeType(),
-                    'size_bytes' => $file->getSize(), 'sha256' => $hash, 'storage_status' => 'stored', 'render_status' => $text ? 'pending' : 'warning',
-                    'render_error' => $text ? null : 'Chỉ có bản gốc. Xem trước hỗ trợ TXT và Markdown.',
+                    'size_bytes' => $file->getSize(), 'sha256' => $hash, 'storage_status' => 'stored', 'render_status' => $extractable ? 'pending' : 'warning',
+                    'render_error' => $extractable ? null : $nonExtractableMessage,
                     'change_note' => $r->note, 'created_at' => now(), 'created_by' => auth()->id(), 'client_req_id' => $r->request_id]);
                 $doc->forceFill(['current_version_id' => $v->id, 'row_version' => ($doc->row_version ?? 1) + 1])->save();
                 $this->audit('document', $doc->id, 'upload', ['version' => $v->id]);
