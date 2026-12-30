@@ -27,6 +27,7 @@ class Notification extends Model
     {
         return [
             'kind' => NotificationKind::class,
+            'actor_id' => 'integer',
             'read_at' => 'datetime',
             'muted' => 'boolean',
             'created_at' => 'datetime',

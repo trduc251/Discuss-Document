@@ -32,8 +32,18 @@ class Message extends Model
         return [
             'status' => MessageStatus::class,
             'edit_version' => 'integer',
+            'has_attachments' => 'boolean',
+            'reply_count' => 'integer',
+            'last_reply_at' => 'datetime',
+            'edited_at' => 'datetime',
+            'retracted_by' => 'integer',
             'sent_at' => 'datetime',
         ];
+    }
+
+    public function mentions(): HasMany
+    {
+        return $this->hasMany(MessageMention::class, 'message_id');
     }
 
     public function channel(): BelongsTo

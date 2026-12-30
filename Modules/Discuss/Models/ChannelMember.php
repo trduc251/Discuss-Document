@@ -32,7 +32,18 @@ class ChannelMember extends Model
             'joined_at' => 'datetime',
             'removed_at' => 'datetime',
             'muted_at' => 'datetime',
+            'muted_until' => 'datetime',
+            'last_read_message_id' => 'integer',
         ];
+    }
+
+    public function isMutedNow(): bool
+    {
+        if ($this->muted_at !== null) {
+            return true;
+        }
+
+        return $this->muted_until !== null && $this->muted_until->isFuture();
     }
 
     public function channel(): BelongsTo
