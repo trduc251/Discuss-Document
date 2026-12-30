@@ -29,7 +29,7 @@
             <b>{{ $who }}</b>
             <time>{{ $m->sent_at->format('H:i · d/m/Y') }}</time>
             @if($isAllScope && $msgChannel)
-              <a class="tag" href="?channel={{ $msgChannel->id }}&around={{ $m->id }}#m{{ $m->id }}"># {{ $msgChannel->name }}@if($msgChannel->archived_at) (Lưu trữ)@endif</a>
+              <a class="tag" href="?channel={{ $msgChannel->id }}#m{{ $m->id }}"># {{ $msgChannel->name }}@if($msgChannel->archived_at) (Lưu trữ)@endif</a>
             @endif
             @if(!$isAllScope && $m->status->value !== 'retracted' && isset($alerts[$m->id]))
               <span class="tag">{{ $alerts[$m->id] === 'mention' ? 'Đã nhắc đến bạn' : 'Trả lời bạn' }}</span>
