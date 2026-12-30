@@ -107,3 +107,11 @@ jobs:
             exit 1
           fi
           echo "OK  No forbidden cross-module references in Modules/Discuss PHP files."
+
+      - name: Run JS unit tests (outbox, mentions, transport)
+        run: |
+          if command -v node >/dev/null 2>&1; then
+            node --test tests/js/*.test.mjs
+          else
+            echo "node not available, skipping JS tests"
+          fi

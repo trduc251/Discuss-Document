@@ -80,12 +80,36 @@ final class DiscussController
         ]);
         $scope = in_array($r->input('scope'), ['all', 'notifications'], true) ? $r->input('scope') : 'channel';
         $hasSearch = $r->filled('q') || $r->filled('from') || $r->filled('to');
-        $channels = $this->joined()->orderByDesc('updated_at')->get();
+        $channels = $this->joined()->with('directPair')->orderByDesc('updated_at')->get();
         $channel = $scope === 'notifications'
             ? null
             : ($r->has('channel') ? $channels->firstWhere('id', $r->integer('channel')) : $channels->first());
         abort_if($scope !== 'notifications' && $r->has('channel') && ! $channel, 404);
         $viewerId = (int) auth()->id();
+        $aroundId = $r->filled('around') ? $r->integer('around') : null;
+        $publicChannels = $channels->filter(fn ($c) => $c->isPublic())->values();
+        $privateChannels = $channels->filter(fn ($c) => ! $c->isDirect() && ! $c->isPublic())->values();
+        $directChannels = $channels->filter(fn ($c) => $c->isDirect())->values();
+        $discoverablePublic = $this->access->discoverablePublicQuery($viewerId)->orderBy('name')->limit(30)->get();
+        $dmPeerIds = $directChannels->map(function ($c) use ($viewerId) {
+            if (! $c->directPair) {
+                return null;
+            }
+
+            return (int) ($c->directPair->user_low_id === $viewerId ? $c->directPair->user_high_id : $c->directPair->user_low_id);
+        })->filter()->unique()->values()->all();
+        $dmPeerNames = $dmPeerIds !== [] ? User::whereIn('id', $dmPeerIds)->pluck('name', 'id')->all() : [];
+        $dmDisplayNames = [];
+        foreach ($directChannels as $dc) {
+            if ($dc->directPair) {
+                $peerId = (int) ($dc->directPair->user_low_id === $viewerId ? $dc->directPair->user_high_id : $dc->directPair->user_low_id);
+                $dmDisplayNames[(int) $dc->id] = (string) ($dmPeerNames[$peerId] ?? $dc->name);
+            } else {
+                $dmDisplayNames[(int) $dc->id] = (string) $dc->name;
+            }
+        }
+        $unitKey = $this->access->unitKeyFor($viewerId) ?? 'default';
+        $canLeaveChannel = $channel ? $this->access->canLeave($channel, $viewerId) : false;
         $members = collect();
         $memberRoles = [];
         $removableMemberIds = [];
@@ -276,7 +300,7 @@ final class DiscussController
             }
         }
 
-        return view('discuss::workspace', compact('alerts', 'archiveAlert', 'auditActors', 'auditLogs', 'canInvite', 'channels', 'channel', 'docViews', 'isModerator', 'isMuted', 'isOwner', 'manageableAttachmentIds', 'memberRoles', 'members', 'messages', 'mutedChannels', 'notificationItems', 'removableMemberIds', 'unread', 'unreadTotal', 'revocations', 'myRevokedAttachments', 'scope', 'searchNames', 'searchActiveByChannel'));
+        return view('discuss::workspace', compact('alerts', 'archiveAlert', 'aroundId', 'auditActors', 'auditLogs', 'canInvite', 'canLeaveChannel', 'channels', 'channel', 'directChannels', 'discoverablePublic', 'dmDisplayNames', 'docViews', 'isModerator', 'isMuted', 'isOwner', 'manageableAttachmentIds', 'memberRoles', 'members', 'messages', 'mutedChannels', 'notificationItems', 'privateChannels', 'publicChannels', 'removableMemberIds', 'unread', 'unreadTotal', 'unitKey', 'revocations', 'myRevokedAttachments', 'scope', 'searchNames', 'searchActiveByChannel'));
     }
 
     public function create(Request $r)
