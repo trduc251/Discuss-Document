@@ -34,7 +34,7 @@
 
 - [x] **Phase 0**: Phân tích repo, kiểm tra Git/baseline, tạo nhánh `feature/discuss-core-completion`, mở rộng `ErpSync.php`, tạo `DISCUSS_PROGRESS.md`.
 - [x] **Phase 1**: Database migration bổ sung, Enums, Contracts, Models, Policies, AuditLogger, Config & RateLimiter.
-- [ ] **Phase 2**: Quản lý kênh Public/Private/DM và phân quyền thành viên (TASK 01, TASK 02).
+- [x] **Phase 2**: Quản lý kênh Public/Private/DM và phân quyền thành viên (TASK 01, TASK 02).
 - [ ] **Phase 3**: Real-time Messaging, Thread, Adaptive Polling & Reverb-ready Events (TASK 03).
 - [ ] **Phase 4**: Lịch sử chỉnh sửa & Offline Message Queue (TASK 04, TASK 05).
 - [ ] **Phase 5**: Quản lý file đính kèm, preview an toàn & quyền tải (TASK 06).
@@ -64,3 +64,14 @@
   - `Modules/Discuss/Config/discuss.php`, `Modules/Discuss/Routes/channels.php`
 - **Chỉnh sửa**: `MessageRevisionAction.php`, `NotificationKind.php`, `Channel.php`, `ChannelMember.php`, `Message.php`, `Notification.php`, `ChannelAccessService.php`, `ModuleServiceProvider.php`.
 - **Kiểm thử**: `sync` PASS, `check` PASS (66), `hardening` PASS (51), `discuss_core` PASS (152), `discuss_extended` PASS (124), `documents_core` PASS (138), `documents_extended` PASS (155).
+
+### Phase 2
+- **Tạo mới**:
+  - Events (signal-only): `ChannelUpdated`, `MembershipChanged`, `MessageCreated`, `MessageUpdated`, `NotificationCreated`.
+  - Services: `ChannelService`, `DirectMessageService`, `MembershipService`, `NotificationService`.
+  - Job: `FanOutChannelNotification`.
+  - Form Requests: `StoreChannelRequest`, `UpdateChannelRequest`, `ChangeVisibilityRequest`, `InviteMemberRequest`, `TransferOwnershipRequest`, `OpenDirectRequest`, `UpdateMemberRoleRequest`, `ArchiveChannelRequest`.
+  - Controllers: `ChannelController`, `MemberController`, `DirectMessageController`.
+  - Tests: `tests/discuss_fixture.php`, `tests/discuss_mf01_channels.php`.
+- **Chỉnh sửa**: `ModuleServiceProvider.php`, `Routes/web.php`.
+- **Kiểm thử**: `discuss_mf01_channels` PASS (53), `check` PASS (66), `discuss_core` PASS (152), `discuss_extended` PASS (124).
