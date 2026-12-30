@@ -1,6 +1,12 @@
 {
   "module": "Discuss",
-  "purpose": "Hợp đồng học tập cho hai task; chưa có model implementation hoặc checkpoint. Không dùng cờ cấu hình để tự công nhận model đã học.",
+  "purpose": "Hợp đồng học tập cho hai tác vụ. Đã có bản thử cục bộ cho luồng đề xuất. Chưa có mô hình đã huấn luyện hoặc checkpoint.",
+  "local_demo": {
+    "route": "/modules/discuss/ai/demo",
+    "method": "lexrank-vi-rules-v1",
+    "trained": false,
+    "confidence_calibrated": false
+  },
   "third_party_api_allowed": false,
   "training_artifacts_required": [
     "dataset_manifest",

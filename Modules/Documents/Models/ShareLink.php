@@ -12,15 +12,15 @@ class ShareLink extends Model
     public $timestamps = false;
 
     protected $fillable = [
-        'document_id',
-        'version_id',
-        'token_hash',
-        'allowed_actions',
         'expires_at',
-        'revoked_at',
-        'created_by',
-        'created_at',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (self $shareLink): void {
+            $shareLink->created_at ??= now();
+        });
+    }
 
     protected function casts(): array
     {

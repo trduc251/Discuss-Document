@@ -16,17 +16,10 @@ class Document extends Model
     protected $table = 'doc_documents';
 
     protected $fillable = [
-        'code',
         'folder_id',
         'title',
         'doc_type_code',
         'visibility',
-        'status',
-        'current_version_id',
-        'retention_hold',
-        'owner_id',
-        'row_version',
-        'archived_at',
     ];
 
     protected function casts(): array

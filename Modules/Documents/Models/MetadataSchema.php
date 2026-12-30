@@ -10,12 +10,8 @@ class MetadataSchema extends Model
     protected $table = 'doc_metadata_schemas';
 
     protected $fillable = [
-        'code',
         'name',
-        'schema_version',
         'fields_json',
-        'is_active',
-        'approved_by',
     ];
 
     protected function casts(): array

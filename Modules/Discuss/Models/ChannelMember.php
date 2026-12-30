@@ -14,14 +14,15 @@ class ChannelMember extends Model
     public $timestamps = false;
 
     protected $fillable = [
-        'channel_id',
         'user_id',
-        'role',
-        'status',
-        'joined_at',
-        'removed_at',
-        'added_by',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (self $member): void {
+            $member->joined_at ??= now();
+        });
+    }
 
     protected function casts(): array
     {
@@ -30,7 +31,19 @@ class ChannelMember extends Model
             'status' => ChannelMemberStatus::class,
             'joined_at' => 'datetime',
             'removed_at' => 'datetime',
+            'muted_at' => 'datetime',
+            'muted_until' => 'datetime',
+            'last_read_message_id' => 'integer',
         ];
+    }
+
+    public function isMutedNow(): bool
+    {
+        if ($this->muted_at !== null) {
+            return true;
+        }
+
+        return $this->muted_until !== null && $this->muted_until->isFuture();
     }
 
     public function channel(): BelongsTo

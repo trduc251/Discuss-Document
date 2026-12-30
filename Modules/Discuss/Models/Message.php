@@ -15,24 +15,35 @@ class Message extends Model
     protected $table = 'dsc_messages';
 
     protected $fillable = [
-        'code',
-        'channel_id',
-        'author_id',
         'reply_to_id',
         'client_req_id',
         'body',
-        'status',
-        'edit_version',
-        'sent_at',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (self $message): void {
+            $message->sent_at ??= now();
+        });
+    }
 
     protected function casts(): array
     {
         return [
             'status' => MessageStatus::class,
             'edit_version' => 'integer',
+            'has_attachments' => 'boolean',
+            'reply_count' => 'integer',
+            'last_reply_at' => 'datetime',
+            'edited_at' => 'datetime',
+            'retracted_by' => 'integer',
             'sent_at' => 'datetime',
         ];
+    }
+
+    public function mentions(): HasMany
+    {
+        return $this->hasMany(MessageMention::class, 'message_id');
     }
 
     public function channel(): BelongsTo

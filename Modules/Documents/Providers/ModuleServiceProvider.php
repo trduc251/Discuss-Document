@@ -3,9 +3,17 @@
 namespace Modules\Documents\Providers;
 
 use Illuminate\Support\ServiceProvider;
+use Modules\Documents\Contracts\DocumentAccessContract;
+use Modules\Documents\Services\DocumentAccessService;
 
 final class ModuleServiceProvider extends ServiceProvider
 {
+    public function register(): void
+    {
+        $this->app->singleton(DocumentAccessService::class);
+        $this->app->singleton(DocumentAccessContract::class, fn ($app) => $app->make(DocumentAccessService::class));
+    }
+
     public function boot(): void
     {
         $this->loadMigrationsFrom(__DIR__.'/../Database/Migrations');

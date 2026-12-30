@@ -12,17 +12,7 @@ class AiSuggestion extends Model
     protected $table = 'doc_ai_suggestions';
 
     protected $fillable = [
-        'ai_job_id',
-        'document_id',
-        'version_id',
-        'suggestion_type',
-        'suggested_folder_id',
-        'suggested_doc_type',
-        'payload_json',
-        'decision_status',
         'decision_reason',
-        'decided_by',
-        'decided_at',
     ];
 
     protected function casts(): array

@@ -15,23 +15,16 @@ class DocumentVersion extends Model
     public $timestamps = false;
 
     protected $fillable = [
-        'document_id',
-        'version_no',
-        'original_filename',
-        'storage_path',
-        'mime_type',
-        'size_bytes',
-        'sha256',
-        'storage_status',
-        'render_status',
-        'parser_version',
-        'markdown_path',
-        'render_error',
         'change_note',
         'client_req_id',
-        'created_by',
-        'created_at',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (self $version): void {
+            $version->created_at ??= now();
+        });
+    }
 
     protected function casts(): array
     {

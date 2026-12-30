@@ -59,7 +59,7 @@ final class ErpSync
                     continue;
                 }
                 $relative = str_replace('\\', '/', substr($file->getPathname(), strlen($dir) + 1));
-                if (preg_match('~^(Config|Database|Enums|Contracts|Models|Providers|Http|Resources|Routes|Services|Jobs|Examples|Tests)/|^(REQUIREMENTS|CUSTOMIZATION)\.md$~D', $relative)) {
+                if (preg_match('~^(Config|Database|Enums|Contracts|Models|Providers|Policies|Events|Listeners|Http|Resources|Routes|Services|Jobs|Examples|Tests)/|^(REQUIREMENTS|CUSTOMIZATION)\.md$~D', $relative)) {
                     $hashes["$module/$relative"] = self::digest($file->getPathname());
                 }
             }
