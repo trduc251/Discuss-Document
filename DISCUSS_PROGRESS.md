@@ -40,9 +40,9 @@
 - [x] **Phase 5**: Quản lý file đính kèm, preview an toàn & quyền tải (TASK 06).
 - [x] **Phase 6**: @Mention nhiều người & Notification Center (TASK 07, TASK 08).
 - [x] **Phase 7**: Tìm kiếm tin nhắn nâng cao (TASK 09).
-- [ ] **Phase 8**: Giao diện UI/UX 3 cột responsive, dark/light mode, modal/drawer/toast.
-- [ ] **Phase 9**: Kiểm thử bảo mật, toàn bộ test cũ + mới + JS tests, sửa lỗi.
-- [ ] **Phase 10**: Hoàn thiện tài liệu bàn giao (`DISCUSS_ARCHITECTURE.md`, `DISCUSS_TEST_REPORT.md`, `DISCUSS_USER_GUIDE.md`, `CUSTOMIZATION.md`).
+- [x] **Phase 8**: Giao diện UI/UX 3 cột responsive, dark/light mode, modal/drawer/toast.
+- [x] **Phase 9**: Kiểm thử bảo mật, toàn bộ test cũ + mới + JS tests, sửa lỗi.
+- [x] **Phase 10**: Hoàn thiện tài liệu bàn giao (`DISCUSS_ARCHITECTURE.md`, `DISCUSS_TEST_REPORT.md`, `DISCUSS_USER_GUIDE.md`, `CUSTOMIZATION.md`).
 
 ---
 
@@ -85,3 +85,14 @@
   - Tests: `discuss_mf02_messaging.php`, `discuss_mf02_revisions.php`, `discuss_mf03_attachments.php`, `discuss_mf04_mentions_notifications.php`, `discuss_mf05_search.php`, `discuss_security.php`, `tests/js/{transport,outbox,mentions}.test.mjs`.
 - **Chỉnh sửa**: `Routes/web.php`, `DiscussController.php` (delegate `download` sang `AttachmentService::serve`).
 - **Kiểm thử**: `discuss_mf02_messaging` PASS (39), `discuss_mf02_revisions` PASS (31), `discuss_mf03_attachments` PASS (25), `discuss_mf04_mentions_notifications` PASS (32), `discuss_mf05_search` PASS (35), `discuss_security` PASS (25), `node --test tests/js` PASS (9/9).
+
+### Phases 8–9 (UI 3 cột, Search nâng cao, CI & Kiểm thử toàn diện)
+- **Tạo mới**: `discuss.css`, `discuss-ui.js`, `discuss-app.js`, 6 Blade partials (`sidebar`, `channel-header`, `message-list`, `composer`, `right-panel`, `modals`).
+- **Chỉnh sửa**: `workspace.blade.php`, `DiscussController.php` (dữ liệu nhóm kênh/DM/unit), `.github/workflows/ci.yml` (thêm bước `node --test tests/js/*.test.mjs`).
+- **Sửa lỗi**: khôi phục định dạng liên kết `?channel={id}#m{id}` trên `scope=all` trong `message-list.blade.php` (commit `217d421`).
+- **Kiểm thử**: `php -l` 157 file OK, boundary clean, zero unsafe DOM sinks, 15/15 PHP test suites PASS (1.028 assertions), 9/9 JS unit tests PASS.
+
+### Phase 10 (Tài liệu bàn giao)
+- **Tạo mới**: `DISCUSS_ARCHITECTURE.md`, `DISCUSS_TEST_REPORT.md`, `DISCUSS_USER_GUIDE.md`.
+- **Chỉnh sửa**: `DISCUSS_PROGRESS.md`, `Modules/Discuss/CUSTOMIZATION.md`.
+- **Trạng thái Git**: Không push, không merge; toàn bộ thay đổi nằm trên nhánh `feature/discuss-core-completion`.
