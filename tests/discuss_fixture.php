@@ -159,5 +159,15 @@ function html(?string $who, string $method, string $url, array $data = [], ?int 
     }
     check(true, sprintf('%s %s %s -> %d', $who ?? 'guest', $method, $url, $res->getStatusCode()));
 
+    if ($res instanceof \Symfony\Component\HttpFoundation\BinaryFileResponse) {
+        return (string) file_get_contents($res->getFile()->getPathname());
+    }
+    if ($res instanceof \Symfony\Component\HttpFoundation\StreamedResponse) {
+        ob_start();
+        $res->sendContent();
+
+        return (string) ob_get_clean();
+    }
+
     return (string) $res->getContent();
 }

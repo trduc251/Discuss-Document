@@ -35,11 +35,11 @@
 - [x] **Phase 0**: Phân tích repo, kiểm tra Git/baseline, tạo nhánh `feature/discuss-core-completion`, mở rộng `ErpSync.php`, tạo `DISCUSS_PROGRESS.md`.
 - [x] **Phase 1**: Database migration bổ sung, Enums, Contracts, Models, Policies, AuditLogger, Config & RateLimiter.
 - [x] **Phase 2**: Quản lý kênh Public/Private/DM và phân quyền thành viên (TASK 01, TASK 02).
-- [ ] **Phase 3**: Real-time Messaging, Thread, Adaptive Polling & Reverb-ready Events (TASK 03).
-- [ ] **Phase 4**: Lịch sử chỉnh sửa & Offline Message Queue (TASK 04, TASK 05).
-- [ ] **Phase 5**: Quản lý file đính kèm, preview an toàn & quyền tải (TASK 06).
-- [ ] **Phase 6**: @Mention nhiều người & Notification Center (TASK 07, TASK 08).
-- [ ] **Phase 7**: Tìm kiếm tin nhắn nâng cao (TASK 09).
+- [x] **Phase 3**: Real-time Messaging, Thread, Adaptive Polling & Reverb-ready Events (TASK 03).
+- [x] **Phase 4**: Lịch sử chỉnh sửa & Offline Message Queue (TASK 04, TASK 05).
+- [x] **Phase 5**: Quản lý file đính kèm, preview an toàn & quyền tải (TASK 06).
+- [x] **Phase 6**: @Mention nhiều người & Notification Center (TASK 07, TASK 08).
+- [x] **Phase 7**: Tìm kiếm tin nhắn nâng cao (TASK 09).
 - [ ] **Phase 8**: Giao diện UI/UX 3 cột responsive, dark/light mode, modal/drawer/toast.
 - [ ] **Phase 9**: Kiểm thử bảo mật, toàn bộ test cũ + mới + JS tests, sửa lỗi.
 - [ ] **Phase 10**: Hoàn thiện tài liệu bàn giao (`DISCUSS_ARCHITECTURE.md`, `DISCUSS_TEST_REPORT.md`, `DISCUSS_USER_GUIDE.md`, `CUSTOMIZATION.md`).
@@ -75,3 +75,13 @@
   - Tests: `tests/discuss_fixture.php`, `tests/discuss_mf01_channels.php`.
 - **Chỉnh sửa**: `ModuleServiceProvider.php`, `Routes/web.php`.
 - **Kiểm thử**: `discuss_mf01_channels` PASS (53), `check` PASS (66), `discuss_core` PASS (152), `discuss_extended` PASS (124).
+
+### Phases 3–7 (Backend API + Core JS Modules)
+- **Tạo mới**:
+  - Services: `MessageService`, `MessageRevisionService`, `SyncService`, `AttachmentService`, `MentionService`, `SearchService`.
+  - Controllers: `MessageController`, `SyncController`, `AttachmentController`, `NotificationController`, `SearchController`, `AssetController`.
+  - Form Requests: `SendMessageRequest`, `SearchRequest`.
+  - Frontend ES Modules: `discuss-transport.js`, `discuss-outbox.js`, `discuss-mentions.js`.
+  - Tests: `discuss_mf02_messaging.php`, `discuss_mf02_revisions.php`, `discuss_mf03_attachments.php`, `discuss_mf04_mentions_notifications.php`, `discuss_mf05_search.php`, `discuss_security.php`, `tests/js/{transport,outbox,mentions}.test.mjs`.
+- **Chỉnh sửa**: `Routes/web.php`, `DiscussController.php` (delegate `download` sang `AttachmentService::serve`).
+- **Kiểm thử**: `discuss_mf02_messaging` PASS (39), `discuss_mf02_revisions` PASS (31), `discuss_mf03_attachments` PASS (25), `discuss_mf04_mentions_notifications` PASS (32), `discuss_mf05_search` PASS (35), `discuss_security` PASS (25), `node --test tests/js` PASS (9/9).

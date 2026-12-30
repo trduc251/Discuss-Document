@@ -14,12 +14,16 @@ use Modules\Discuss\Models\AttachmentRevocation;
 use Modules\Discuss\Models\Channel;
 use Modules\Discuss\Models\Message;
 use Modules\Discuss\Models\MessageAttachment;
+use Modules\Discuss\Services\AttachmentService;
 use Modules\Discuss\Services\ChannelAccessService;
 use Modules\Documents\Contracts\DocumentAccessContract;
 
 final class DiscussController
 {
-    public function __construct(private readonly ChannelAccessService $access) {}
+    public function __construct(
+        private readonly ChannelAccessService $access,
+        private readonly AttachmentService $attachments,
+    ) {}
 
     private function docAccess(): ?DocumentAccessContract
     {
@@ -767,60 +771,9 @@ final class DiscussController
         });
     }
 
-    public function download(int $id)
+    public function download(Request $r, int $id)
     {
-        $a = DB::table('dsc_message_attachments')->where('id', $id)->firstOrFail();
-        $c = $this->joined()->findOrFail($a->channel_id);
-        $c->messages()->where('status', '!=', 'retracted')->findOrFail($a->message_id);
-        $isRevoked = DB::table('dsc_attachment_revocations')
-            ->where(['attachment_id' => $id, 'user_id' => auth()->id()])
-            ->whereNull('reinstated_at')
-            ->exists();
-
-        if ($a->source_type === 'local_upload') {
-            abort_if($isRevoked, 404);
-            abort_unless($a->storage_path && Storage::disk('local')->exists($a->storage_path), 404, 'Tệp không tồn tại.');
-            $fullPath = Storage::disk('local')->path($a->storage_path);
-            $actualHash = is_file($fullPath) ? hash_file('sha256', $fullPath) : false;
-            if ($actualHash === false || ! $a->sha256 || ! hash_equals(strtolower((string) $a->sha256), strtolower($actualHash))) {
-                Log::warning('Discuss local attachment SHA-256 mismatch', [
-                    'attachment_id' => $a->id,
-                    'channel_id' => $a->channel_id,
-                    'user_id' => auth()->id(),
-                ]);
-                $this->audit($a->id, 'attachment_integrity_failed', [
-                    'channel' => (int) $a->channel_id,
-                    'attachment' => (int) $a->id,
-                    'expected_sha256' => $a->sha256,
-                    'actual_sha256' => $actualHash ?: null,
-                ], 'SHA-256 mismatch on download', null, 'attachment');
-                abort(409, 'Tệp đính kèm không còn nguyên vẹn.');
-            }
-
-            return Storage::disk('local')->download($a->storage_path, $a->original_name,
-                ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
-        }
-
-        if ($a->source_type === 'documents_ref') {
-            abort_if($isRevoked, 403, 'Tài liệu bị giới hạn');
-            abort_unless($a->ext_module === 'documents' && $a->ext_record_id, 403, 'Tài liệu bị giới hạn');
-            $access = $this->docAccess();
-            $ver = $a->ext_version_id !== null && $a->ext_version_id !== '' ? (int) $a->ext_version_id : null;
-            $file = $access ? $access->locateFile((int) auth()->id(), (string) $a->ext_record_id, $ver) : null;
-            abort_unless($file && ! empty($file['path']) && Storage::disk('local')->exists($file['path']), 403, 'Tài liệu bị giới hạn');
-
-            $headers = [
-                'Cache-Control' => 'private, no-store',
-                'X-Content-Type-Options' => 'nosniff',
-            ];
-            if (! empty($file['mime'])) {
-                $headers['Content-Type'] = (string) $file['mime'];
-            }
-
-            return Storage::disk('local')->download($file['path'], (string) ($file['filename'] ?? $a->original_name), $headers);
-        }
-
-        abort(404);
+        return $this->attachments->serve($id, $r->user(), $r->boolean('inline'));
     }
 
     public function revokeAttachment(Request $r)
