@@ -72,10 +72,41 @@ textarea{width:100%;display:block;margin:16px 0;resize:vertical;min-height:200px
             <form method="post" action="/modules/documents/ai/{{ $id }}">@csrf<button>Phân tích ngay</button></form>
         @endif
         @if($jobs->contains(fn ($j) => in_array($j->status->value, ['queued', 'running'])))
-            <p role="status">Đang xử lý… <a href="/modules/documents/ai/{{ $id }}">Làm mới</a></p>
-            @if(request()->integer('wait') < 15)
-            <script>setTimeout(() => location.replace('/modules/documents/ai/{{ $id }}?wait={{ max(0, request()->integer('wait')) + 1 }}'), 2000)</script>
-            @endif
+            <p role="status" id="doc-ai-poll-status">Đang xử lý… <a href="/modules/documents/ai/{{ $id }}">Làm mới</a></p>
+            <noscript><meta http-equiv="refresh" content="3;url=/modules/documents/ai/{{ $id }}"></noscript>
+            <script>
+            (() => {
+              const statusEl = document.getElementById('doc-ai-poll-status');
+              const url = '/modules/documents/ai/{{ $id }}/status';
+              const delays = [2000, 3000, 5000];
+              let tries = 0;
+              const maxTries = 20;
+              async function poll() {
+                if (tries >= maxTries) {
+                  if (statusEl) statusEl.textContent = 'Tác vụ đang chạy lâu hơn dự kiến. Vui lòng nhấn Làm mới để kiểm tra.';
+                  return;
+                }
+                const delay = delays[Math.min(tries, delays.length - 1)];
+                tries += 1;
+                try {
+                  const res = await fetch(url, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+                  if (res.ok) {
+                    const data = await res.json();
+                    if (!data.running) {
+                      location.replace('/modules/documents/ai/{{ $id }}');
+                      return;
+                    }
+                    if (statusEl && data.statuses) {
+                      const summary = Object.entries(data.statuses).map(([k, v]) => `${k}: ${v}`).join(' · ');
+                      statusEl.textContent = `Đang xử lý (${tries}/${maxTries})${summary ? ' — ' + summary : ''}…`;
+                    }
+                  }
+                } catch (_) {}
+                setTimeout(poll, delay);
+              }
+              setTimeout(poll, delays[0]);
+            })();
+            </script>
         @endif
         @if($jobs->contains(fn ($j) => $j->status->value === 'failed'))
             <p class="warning">Chưa thể xử lý. Hãy thử lại.</p>
