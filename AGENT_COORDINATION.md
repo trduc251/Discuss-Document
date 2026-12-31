@@ -3,8 +3,8 @@
 - **Repository chính thức:** `C:\workspace\ERP-Local\Discuss-Document`
 - **Runtime dùng chung:** `C:\workspace\ERP-Local\PrivateCore\Runtime`
 - **Nhánh Git đang làm việc:** `upgrade/final-completion` (tạo từ `integration/fullstack-upgrade @ 795b5a9`)
-- **Commit HEAD gần nhất (trước khi cập nhật):** `cb83fd3` (Stage 6 Performance xong; chuẩn bị commit Stage 8 & 9)
-- **Cập nhật lần cuối:** 2026-12-31 (sau khi hoàn tất Giai đoạn 8 & Giai đoạn 9)
+- **Commit HEAD gần nhất (trước khi cập nhật):** `1022f15` (Stage 8–9 xong; chuẩn bị commit cuối Stage 10)
+- **Cập nhật lần cuối:** 2026-12-31 (hoàn tất toàn bộ Giai đoạn 0–10)
 - **Thư mục sao lưu an toàn (ngoài Git):** `C:\workspace\ERP-Local\backup-final-upgrade-20261231\` (`env.bak`, `database.sqlite`, `ai-checkpoints-v1/`)
 
 > **Quy tắc phối hợp bắt buộc cho mọi Agent:**
@@ -54,7 +54,7 @@
 
 ## 2. Những công việc đang thực hiện (Antigravity)
 
-- **Giai đoạn 10 — Kiểm toán lại độc lập, 11 báo cáo cuối cùng & khởi động `localhost:8080`:** Tổng hợp `FINAL_REPORT.md`, `DISCUSS_FINAL_REPORT.md`, `DOCUMENTS_FINAL_REPORT.md`, `REMAINING_TASKS.md`, `DEMO_CHECKLIST.md`, `AGENT_HANDOFF.md`, commit cuối và bật `serve-erp.php` live.
+- **Hoàn tất Giai đoạn 0–10!** Server live `tools/serve-erp.php` chạy trên `http://127.0.0.1:8080`. Giữ nguyên nhánh `upgrade/final-completion` (không merge/push); chờ ChatGPT Codex hoàn tất Track C3 độc lập.
 
 ---
 
@@ -67,7 +67,7 @@
 - [x] **Giai đoạn 7:** Bộ cấu hình Docker Compose production (`deploy/docker/`, `DEPLOYMENT_REPORT.md`)
 - [x] **Giai đoạn 8:** Kiểm thử toàn diện (tất cả 22 runnable PHP suites, 19 JS tests, 64+64 Python AI, Chrome CDP E2E 5 viewports `360/390/768/1366/1920` × 4 tài khoản, `TEST_REPORT.md`)
 - [x] **Giai đoạn 9:** Bộ tài liệu bảo vệ tiếng Việt (`DISCUSS_THESIS_DOC.md`, `DOCUMENTS_THESIS_DOC.md`, demo scripts 7–10 phút, Q&A ≥20 câu/đồ án, `INSTALLATION_GUIDE.md`, `TROUBLESHOOTING.md`)
-- [ ] **Giai đoạn 10:** Kiểm toán lại độc lập + hoàn thiện 11 báo cáo cuối + khởi động & kiểm chứng `localhost:8080` + worker
+- [x] **Giai đoạn 10:** Kiểm toán lại độc lập + hoàn thiện 11 báo cáo cuối + khởi động & kiểm chứng `localhost:8080` + worker
 
 ---
 
@@ -126,7 +126,8 @@
   - `82dd216` — `docs(stage-5): Security & DB audit report, verified migrations and rollback`
   - `094d116` — `feat(stage-7): Docker production compose package and DEPLOYMENT_REPORT.md`
   - `cb83fd3` — `perf(stage-6): fix Discuss formatCollection N+1, verify O(1) SQL and isolated load test`
-  - *(commit hiện tại)* — `test+docs(stage-8-9): upgrade test suites, 5-viewport E2E report, screenshots, and Vietnamese defense docs`
+  - `1022f15` — `test+docs(stage-8-9): upgrade test suites, 5-viewport E2E report, screenshots, and Vietnamese defense docs`
+  - *(commit hiện tại)* — `docs(stage-10): final re-audit, 11 final reports, and handoff`
 - **Uncommitted có chủ đích:** `reports/independent-audit-20261231/` (giữ nguyên làm mốc tham chiếu chỉ đọc).
 
 ---

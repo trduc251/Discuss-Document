@@ -58,3 +58,9 @@
 - Cập nhật assert `model_version` `v1.0 → v2.0` trong `tests/discuss_ai_model.php` (**PASS 26**).
 - Full regression: `php -l` **183/183 (0 lỗi)**, `sync-erp.php --check` **0 diffs/0 xung đột**, **22/22 PHP suites PASS** (14 Discuss + 8 Documents/Core gồm `tests/sync.php`), JS **19/19 PASS**, Python AI **`64/64 + 64/64` PASS**.
 - Headless Chrome CDP E2E (clone SQLite cổng `8092`, 4 tài khoản × 5 viewports `360/390/768/1366/1920`): **`20/20` checks PASS, `0` overflowX, `0` console errors, `0` page errors**, `11` ảnh PNG minh chứng tại `reports/final-upgrade/screenshots/`, xác nhận `hasQuota=true, hasAdvFilter=true, hasScripts=0, hasSvgs=0` và sửa dứt điểm BUG-12.
+
+## Giai đoạn 9 & 10 — Tài liệu bảo vệ, Kiểm toán lại & 11 Báo cáo cuối (2026-12-31)
+- Hoàn tất bộ tài liệu bảo vệ tiếng Việt (`DISCUSS_THESIS_DOC.md`, `DOCUMENTS_THESIS_DOC.md`, `DEMO_SCRIPT_*`, `PRESENTATION_QA.md` 40 câu, `INSTALLATION_GUIDE.md`, `TROUBLESHOOTING.md`).
+- Kiểm toán lại độc lập theo thang điểm gốc: Discuss **`86.5% → 92.5%`**, Documents **`82.5% → 92.7%`**, trung bình **`84.5% → 92.6%`** (giữ trung thực toàn bộ mục `BLOCKED`/`UNVERIFIED`).
+- Xuất đủ 11 báo cáo bắt buộc trong `reports/final-upgrade/` (thêm `DISCUSS_FINAL_REPORT.md`, `DOCUMENTS_FINAL_REPORT.md`, `FINAL_REPORT.md`, `REMAINING_TASKS.md`, `DEMO_CHECKLIST.md`, `AGENT_HANDOFF.md`).
+- Khởi động & kiểm chứng live `tools/serve-erp.php` tại `http://127.0.0.1:8080`.

@@ -16,7 +16,7 @@ C:\workspace\ERP-Local\php\php.exe artisan permission:cache-reset
 C:\workspace\ERP-Local\php\php.exe artisan config:clear
 
 # 3. Khởi động server local tại http://127.0.0.1:8080
-C:\workspace\ERP-Local\php\php.exe C:\workspace\ERP-Local\Discuss-Document\serve-erp.php
+C:\workspace\ERP-Local\php\php.exe C:\workspace\ERP-Local\Discuss-Document\tools\serve-erp.php
 
 # 4. (Tùy chọn) Mở cửa sổ thứ 2 chạy Queue Worker cho tác vụ AI/RenderText bất đồng bộ
 C:\workspace\ERP-Local\php\php.exe artisan queue:work --queue=ai,documents,default --tries=3
