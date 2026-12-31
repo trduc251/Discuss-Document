@@ -25,14 +25,15 @@
     </div>
 
     <div class="row">
-      @if(($scope ?? 'channel') === 'channel')
+      @if($scope === 'channel' && !$hasSearch && $messages->onFirstPage())
         <button type="button" class="quiet" id="poll-refresh">Làm mới</button>
         <label class="hint" style="display:flex;align-items:center;gap:4px">
-          <input type="checkbox" id="poll-auto"> Tự làm mới (15s)
+          <input type="checkbox" id="poll-auto"> Tự làm mới
         </label>
         <small class="hint" id="poll-status" aria-live="polite"></small>
       @endif
-      <button type="button" class="quiet" id="dsc-toggle-right">Thông tin</button>
+      <button type="button" class="quiet" id="dsc-toggle-search" aria-controls="dsc-search-form" aria-expanded="false">Tìm kiếm</button>
+      <button type="button" class="quiet" id="dsc-toggle-right" aria-controls="dsc-right">Thông tin</button>
     </div>
   </div>
 
@@ -56,7 +57,10 @@
     </form>
   @endif
 
-  <form class="row" method="get" id="dsc-search-form">
+  <div id="dsc-channel-change" class="notice" role="status" hidden>
+    Thông tin hoặc quyền trong kênh đã thay đổi. <a href="?channel={{ $channel->id }}">Tải lại kênh</a>
+  </div>
+  <form class="row" method="get" id="dsc-search-form"  @if(!$hasSearch && $scope !== 'all') hidden @endif>
     <input type="hidden" name="channel" value="{{ $channel->id }}">
     <select name="scope" id="dsc-search-scope" aria-label="Phạm vi tìm">
       <option value="channel" @selected(($scope ?? 'channel') === 'channel')>Kênh này</option>
@@ -79,6 +83,6 @@
     <a href="?channel={{ $channel->id }}" class="hint">Đặt lại</a>
   </form>
 </div>
-<div class="dsc-banner" id="dsc-offline-banner" hidden>
+<div class="dsc-banner" id="dsc-offline-banner" role="status" hidden>
   <span>Bạn đang mất kết nối mạng. Tin nhắn văn bản sẽ được lưu tạm và tự động gửi lại khi có mạng.</span>
 </div>

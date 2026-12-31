@@ -1,10 +1,11 @@
 <aside class="dsc-right" id="dsc-right" aria-label="Chi tiết kênh">
-  <div class="dsc-tabs" role="tablist">
+  <button type="button" class="quiet dsc-close-right" data-dismiss-pane="dsc-right">Đóng thông tin ×</button>
+  <div class="dsc-tabs" role="tablist" aria-label="Chi tiết kênh">
     <button type="button" class="dsc-tab on" data-tab="info" role="tab">Thông tin</button>
     <button type="button" class="dsc-tab" data-tab="members" role="tab">Thành viên</button>
     <button type="button" class="dsc-tab" data-tab="files" role="tab">Tệp</button>
     <button type="button" class="dsc-tab" data-tab="notif" role="tab">Thông báo</button>
-    <button type="button" class="dsc-tab" data-tab="thread" role="tab">Thread</button>
+    <button type="button" class="dsc-tab" data-tab="thread" role="tab">Luồng</button>
   </div>
 
   <!-- Tab: Info & Owner Audit -->
@@ -160,9 +161,10 @@
 
   <!-- Tab: Thread -->
   <div class="dsc-tab-body" data-tab-body="thread">
-    <h3>Luồng trả lời (Thread)</h3>
+    <h3>Luồng trả lời</h3>
+    <a class="tag" id="dsc-thread-analysis" hidden>✦ Tóm tắt luồng này</a>
     <div id="dsc-thread-body" class="stack">
-      <p class="hint">Chọn "Thread" trên một tin nhắn để xem và trả lời theo luồng.</p>
+      <p class="hint">Chọn “Mở luồng” trên một tin nhắn để xem và trả lời.</p>
     </div>
     <form id="form-thread-reply" class="stack" hidden>
       <textarea id="thread-reply-input" rows="2" maxlength="6000" placeholder="Trả lời trong luồng…" aria-label="Trả lời Thread"></textarea>

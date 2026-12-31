@@ -39,6 +39,8 @@ export function createAdaptiveTransport(options) {
 
   let afterId = Number(options.initialAfterId || 0);
   let sinceVersion = Number(options.initialVersion || 0);
+  let revisionCursor = options.initialRevision ?? null;
+  let paused = false;
   let sinceTime = options.initialSince || null;
   let intervalMs = minIntervalMs;
   let errorCount = 0;
@@ -50,7 +52,7 @@ export function createAdaptiveTransport(options) {
   let echoChannel = null;
 
   function scheduleNext(delayMs) {
-    if (stopped || isHidden || isOffline) return;
+    if (stopped || paused || isHidden || isOffline) return;
     clearTimer();
     timer = setTimeout(() => {
       syncOnce();
@@ -73,7 +75,8 @@ export function createAdaptiveTransport(options) {
         after_id: String(afterId),
         since_version: String(sinceVersion),
       });
-      if (sinceTime) qs.set('since', String(sinceTime));
+      if (revisionCursor !== null) qs.set('revision_cursor', String(revisionCursor));
+      else if (sinceTime) qs.set('since', String(sinceTime));
 
       const res = await fetchFn('/modules/discuss/api/channels/' + String(channelId) + '/sync?' + qs.toString(), {
         headers: { Accept: 'application/json' },
@@ -81,7 +84,8 @@ export function createAdaptiveTransport(options) {
         cache: 'no-store',
       });
 
-      if (res.status === 403 || res.status === 404) {
+      if (stopped) return null;
+      if ([401, 403, 404, 419].includes(res.status)) {
         stop();
         onStatus('revoked');
         onRevoked(res.status);
@@ -96,6 +100,10 @@ export function createAdaptiveTransport(options) {
       }
 
       const data = await res.json();
+      if (stopped) return null;
+      // Advance cursors only after the view successfully applied this batch.
+      onSync(data);
+      if (Number.isSafeInteger(data.revision_cursor)) revisionCursor = data.revision_cursor;
       errorCount = 0;
       const newMessages = Array.isArray(data.messages) ? data.messages : [];
       const updatedMessages = Array.isArray(data.updated_messages) ? data.updated_messages : [];
@@ -117,10 +125,10 @@ export function createAdaptiveTransport(options) {
 
       intervalMs = hadActivity ? minIntervalMs : Math.min(maxIntervalMs, Math.round(intervalMs * 1.5));
       onStatus('connected');
-      onSync(data);
-      scheduleNext(driver === 'reverb' && echoChannel ? maxIntervalMs : intervalMs);
+      scheduleNext(data.has_more ? 50 : (driver === 'reverb' && echoChannel ? maxIntervalMs : intervalMs));
       return data;
     } catch (_err) {
+      if (stopped) return null;
       errorCount += 1;
       const backoff = Math.min(backoffMaxMs, minIntervalMs * Math.pow(2, errorCount));
       onStatus('reconnecting');
@@ -132,8 +140,9 @@ export function createAdaptiveTransport(options) {
   }
 
   function start() {
-    stopped = false;
-    if (driver === 'reverb' && echo && typeof echo.private === 'function') {
+    if (stopped) return;
+    paused = false;
+    if (!echoChannel && driver === 'reverb' && echo && typeof echo.private === 'function') {
       try {
         echoChannel = echo.private('discuss.channel.' + String(channelId));
         echoChannel.listen('.message.created', () => syncOnce());
@@ -147,8 +156,8 @@ export function createAdaptiveTransport(options) {
     scheduleNext(minIntervalMs);
   }
 
-  function stop() {
-    stopped = true;
+  function pause() {
+    paused = true;
     clearTimer();
     if (echoChannel && echo && typeof echo.leave === 'function') {
       try {
@@ -156,6 +165,11 @@ export function createAdaptiveTransport(options) {
       } catch (_err) {}
       echoChannel = null;
     }
+  }
+
+  function stop() {
+    stopped = true;
+    pause();
   }
 
   function notifyActivity() {
@@ -169,7 +183,7 @@ export function createAdaptiveTransport(options) {
     isHidden = Boolean(hidden);
     if (isHidden) {
       clearTimer();
-    } else if (!stopped && !isOffline) {
+    } else if (!stopped && !paused && !isOffline) {
       intervalMs = minIntervalMs;
       syncOnce();
     }
@@ -180,7 +194,7 @@ export function createAdaptiveTransport(options) {
     if (isOffline) {
       clearTimer();
       onStatus('offline');
-    } else if (!stopped && !isHidden) {
+    } else if (!stopped && !paused && !isHidden) {
       intervalMs = minIntervalMs;
       errorCount = 0;
       syncOnce();
@@ -189,11 +203,12 @@ export function createAdaptiveTransport(options) {
 
   return {
     start,
+    pause,
     stop,
     syncOnce,
     notifyActivity,
     setHidden,
     setOffline,
-    getState: () => ({ afterId, sinceVersion, sinceTime, intervalMs, errorCount, stopped, isHidden, isOffline }),
+    getState: () => ({ afterId, sinceVersion, sinceTime, revisionCursor, paused, intervalMs, errorCount, stopped, isHidden, isOffline }),
   };
 }

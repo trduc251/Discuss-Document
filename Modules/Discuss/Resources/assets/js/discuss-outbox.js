@@ -47,8 +47,9 @@ export function createIndexedDbStore() {
       const tx = db.transaction(OUTBOX_STORE, mode);
       const store = tx.objectStore(OUTBOX_STORE);
       const req = fn(store);
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
+      tx.oncomplete = () => resolve(req.result);
+      tx.onabort = () => reject(tx.error || new Error('Không lưu được dữ liệu ngoại tuyến.'));
+      tx.onerror = () => reject(tx.error);
     });
   }
 
@@ -70,6 +71,10 @@ export function createOutbox(options) {
 
   const ownerKey = String(userId) + ':' + String(unitKey || 'default');
   let flushing = false;
+  let closed = false;
+  const inFlight = new Set();
+  const leaseMs = 60000;
+  const emit = async () => onChange(await list(options.channelId ?? null));
 
   async function list(channelId = null) {
     const all = await store.getAll();
@@ -91,16 +96,18 @@ export function createOutbox(options) {
   }
 
   async function clearForLogout() {
-    const all = await store.getAll();
+    closed = true;
+    const all = await list();
     for (const item of all) {
       if (item && item.clientReqId) {
         await store.delete(item.clientReqId);
       }
     }
-    onChange(await list());
+    await emit();
   }
 
-  async function enqueue({ channelId, body, replyToId = null, clientReqId }) {
+  async function enqueue({ channelId, body, replyToId = null, mention = null, clientReqId }) {
+    if (closed) throw new Error('Đã đăng xuất.');
     const item = {
       clientReqId,
       ownerKey,
@@ -108,6 +115,7 @@ export function createOutbox(options) {
       unitKey: String(unitKey || 'default'),
       channelId: Number(channelId),
       body: String(body),
+      mention: mention ? Number(mention) : null,
       replyToId: replyToId ? Number(replyToId) : null,
       status: 'pending',
       error: null,
@@ -115,55 +123,63 @@ export function createOutbox(options) {
       createdAt: Date.now(),
     };
     await store.put(item);
-    onChange(await list(item.channelId));
+    await emit();
     return item;
   }
 
   async function sendOne(clientReqId) {
-    const all = await store.getAll();
-    const item = all.find((r) => r && r.clientReqId === clientReqId && r.ownerKey === ownerKey);
-    if (!item || item.status === 'sending' || item.status === 'sent') return item || null;
-
-    item.status = 'sending';
-    item.attempts = Number(item.attempts || 0) + 1;
-    item.error = null;
-    await store.put(item);
-    onChange(await list(item.channelId));
-
+    if (closed || inFlight.has(clientReqId)) return null;
+    inFlight.add(clientReqId);
     try {
-      const result = await sendFn(item);
-      if (result && result.ok) {
+      const item = (await list()).find((row) => row.clientReqId === clientReqId);
+      if (!item || closed || item.status === 'sent') return null;
+      if (item.status === 'sending' && Date.now() - (item.startedAt || 0) < leaseMs) return item;
+
+      item.status = 'sending';
+      item.startedAt = Date.now();
+      item.attempts = Number(item.attempts || 0) + 1;
+      item.error = null;
+      await store.put(item);
+      await emit();
+
+      let result;
+      try {
+        if (closed) return null;
+        result = await sendFn(item);
+      } catch {
+        result = { ok: false, status: 0 };
+      }
+      // Never recreate a cancelled row or restore text after logout.
+      if (closed || !(await list()).some((row) => row.clientReqId === clientReqId)) return null;
+      if (result?.ok) {
         item.status = 'sent';
-        item.error = null;
-        await store.delete(item.clientReqId);
-        onChange(await list(item.channelId));
+        await store.delete(clientReqId);
+        await emit();
         return { ...item, serverMessage: result.message || null };
       }
-
-      const status = result ? Number(result.status || 0) : 0;
-      const permanent = [403, 404, 409, 422].includes(status);
+      const status = Number(result?.status || 0);
+      const permanent = status >= 400 && status < 500 && ![408, 429].includes(status);
       item.status = permanent ? 'failed' : 'pending';
-      item.error = (result && result.error) || (permanent ? 'Không thể gửi tin nhắn (' + status + ').' : 'Mất kết nối, sẽ tự gửi lại.');
+      item.error = result?.error || (permanent ? 'Không thể gửi tin nhắn (' + status + ').' : 'Mất kết nối, sẽ tự gửi lại.');
       await store.put(item);
-      onChange(await list(item.channelId));
+      await emit();
       return item;
-    } catch (_err) {
-      item.status = 'pending';
-      item.error = 'Mất kết nối, đang chờ gửi lại.';
-      await store.put(item);
-      onChange(await list(item.channelId));
-      return item;
+    } finally {
+      inFlight.delete(clientReqId);
     }
   }
 
-  async function flush() {
+  async function flush(channelId = null) {
     if (flushing) return [];
     flushing = true;
     const results = [];
     try {
-      const pending = (await list()).filter((i) => i.status === 'pending');
+      const pending = (await list(channelId)).filter((i) => i.status === 'pending'
+        || (i.status === 'sending' && Date.now() - (i.startedAt || 0) >= leaseMs));
       for (const item of pending) {
-        results.push(await sendOne(item.clientReqId));
+        const result = await sendOne(item.clientReqId);
+        results.push(result);
+        if (result?.status === 'pending' || result?.status === 'sending') break;
       }
       return results;
     } finally {
@@ -172,21 +188,15 @@ export function createOutbox(options) {
   }
 
   async function retry(clientReqId) {
-    const all = await store.getAll();
-    const item = all.find((r) => r && r.clientReqId === clientReqId && r.ownerKey === ownerKey);
-    if (!item) return null;
-    item.status = 'pending';
-    item.error = null;
-    await store.put(item);
     return sendOne(clientReqId);
   }
 
   async function cancel(clientReqId) {
     const all = await store.getAll();
     const item = all.find((r) => r && r.clientReqId === clientReqId && r.ownerKey === ownerKey);
-    if (!item) return false;
+    if (!item || inFlight.has(clientReqId)) return false;
     await store.delete(clientReqId);
-    onChange(await list(item.channelId));
+    await emit();
     return true;
   }
 

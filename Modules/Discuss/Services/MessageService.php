@@ -3,10 +3,11 @@
 namespace Modules\Discuss\Services;
 
 use App\Models\User;
-use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Modules\Discuss\Enums\ChannelMemberRole;
 use Modules\Discuss\Enums\MessageStatus;
 use Modules\Discuss\Events\MessageCreated;
 use Modules\Discuss\Models\Channel;
@@ -51,9 +52,18 @@ final class MessageService
             $extraMentions = array_merge($extraMentions, array_map('intval', $data['mentions']));
         }
 
+        $extraMentions = array_values(array_unique($extraMentions));
+        sort($extraMentions);
+        $uploads = array_map(fn (UploadedFile $file) => [
+            $file->getClientOriginalName(), hash_file('sha256', $file->getRealPath()),
+        ], $files);
+        $fingerprint = hash('sha256', json_encode([
+            $body, $replyId, $docCode, $docVer, $extraMentions, $uploads,
+        ], JSON_THROW_ON_ERROR));
+
         $storedPaths = [];
         try {
-            return DB::transaction(function () use ($channel, $actorId, $clientReqId, $body, $replyId, $docCode, $docVer, $extraMentions, $files, &$storedPaths): array {
+            return DB::transaction(function () use ($channel, $actorId, $clientReqId, $body, $replyId, $docCode, $docVer, $extraMentions, $files, $fingerprint, &$storedPaths): array {
                 $locked = $this->access->requireActiveChannel((int) $channel->id, $actorId, true, false);
 
                 $existing = $locked->messages()
@@ -62,17 +72,7 @@ final class MessageService
                     ->first();
 
                 if ($existing) {
-                    $existingDoc = $existing->attachments()->where('source_type', 'documents_ref')->first();
-                    abort_if(
-                        $existing->body !== $body
-                        || $existing->reply_to_id != $replyId
-                        || ($existingDoc?->ext_record_id ?? null) !== $docCode
-                        || ($docVer !== null && (int) ($existingDoc?->ext_version_id ?? 0) !== $docVer),
-                        409,
-                        'Mã yêu cầu đã được sử dụng cho một nội dung khác.'
-                    );
-
-                    return ['message' => $existing->load(['attachments', 'replyTo']), 'duplicate' => true];
+                    return $this->duplicate($existing, $fingerprint, $body, $replyId, $docCode, $docVer);
                 }
 
                 $docMeta = $this->attachments->validateDocumentReference($actorId, $docCode, $docVer);
@@ -86,6 +86,7 @@ final class MessageService
                 $message = $locked->messages()->forceCreate([
                     'author_id' => $actorId,
                     'client_req_id' => $clientReqId,
+                    'request_fingerprint' => $fingerprint,
                     'body' => $body,
                     'reply_to_id' => $replyTo?->id,
                     'status' => MessageStatus::Sent->value,
@@ -113,6 +114,7 @@ final class MessageService
                         ->update([
                             'reply_count' => DB::raw('reply_count + 1'),
                             'last_reply_at' => $message->sent_at,
+                            'updated_at' => now(),
                         ]);
                 }
 
@@ -141,21 +143,37 @@ final class MessageService
 
                 return ['message' => $message->load(['attachments', 'replyTo']), 'duplicate' => false];
             });
-        } catch (QueryException $e) {
+        } catch (UniqueConstraintViolationException $e) {
             $this->attachments->cleanupPaths($storedPaths);
             // Retry lookup on concurrent unique violation for (channel_id, author_id, client_req_id).
-            $existing = $channel->messages()
+            $existing = $this->access->requireActiveChannel((int) $channel->id, $actorId)->messages()
                 ->where('author_id', $actorId)
                 ->where('client_req_id', $clientReqId)
                 ->first();
             if ($existing) {
-                return ['message' => $existing->load(['attachments', 'replyTo']), 'duplicate' => true];
+                return $this->duplicate($existing, $fingerprint, $body, $replyId, $docCode, $docVer);
             }
             throw $e;
         } catch (\Throwable $e) {
             $this->attachments->cleanupPaths($storedPaths);
             throw $e;
         }
+    }
+
+    private function duplicate(Message $existing, string $fingerprint, string $body, ?int $replyId, ?string $code, ?int $version): array
+    {
+        if ($existing->request_fingerprint !== null) {
+            $matches = hash_equals($existing->request_fingerprint, $fingerprint);
+        } else {
+            // Pre-migration messages have no original request fingerprint.
+            $doc = $existing->attachments()->where('source_type', 'documents_ref')->first();
+            $matches = $existing->body === $body && $existing->reply_to_id == $replyId
+                && $doc?->ext_record_id === $code
+                && ($version === null || (int) $doc?->ext_version_id === $version);
+        }
+        abort_unless($matches, 409, 'Mã yêu cầu đã được sử dụng cho một nội dung khác.');
+
+        return ['message' => $existing->load(['attachments', 'replyTo']), 'duplicate' => true];
     }
 
     /**
@@ -193,17 +211,22 @@ final class MessageService
             return [];
         }
 
-        $memberRows = DB::table('dsc_channel_members')
-            ->where('channel_id', $channel->id)
-            ->where('status', 'active')
-            ->pluck('user_id')
-            ->map(fn ($id) => (int) $id)
-            ->all();
-
-        $authorIds = $messages->pluck('author_id')->merge($memberRows)->unique()->values()->all();
-        $userNames = $authorIds !== []
-            ? User::query()->whereIn('id', $authorIds)->pluck('name', 'id')->all()
-            : [];
+        $role = $this->access->roleOf($channel, $viewerId);
+        abort_unless($role, 404);
+        $msgIds = $messages->pluck('id')->all();
+        $mentionRows = DB::table('dsc_message_mentions')
+            ->whereIn('message_id', $msgIds)
+            ->get(['message_id', 'user_id'])
+            ->groupBy('message_id');
+        $referencedIds = $messages->pluck('author_id')
+            ->merge($messages->map(fn ($m) => $m->relationLoaded('replyTo') ? $m->replyTo?->author_id : null))
+            ->merge($mentionRows->flatten()->pluck('user_id'))->filter()->unique()->values();
+        $userNames = User::query()
+            ->whereIn('id', fn ($q) => $q->select('user_id')->from('dsc_channel_members')
+                ->where('channel_id', $channel->id)->where('status', 'active'))
+            ->whereIntegerInRaw('id', $referencedIds)
+            ->pluck('name', 'id')->all();
+        $memberRows = array_keys($userNames);
 
         $attIds = $messages->flatMap(fn (Message $m) => $m->attachments->pluck('id'))->all();
         $revokedIds = $attIds !== []
@@ -216,26 +239,13 @@ final class MessageService
                 ->all()
             : [];
 
-        $msgIds = $messages->pluck('id')->all();
-        $mentionRows = DB::table('dsc_message_mentions')
-            ->whereIn('message_id', $msgIds)
-            ->get(['message_id', 'user_id'])
-            ->groupBy('message_id');
-
-        $mentionedUserIds = $mentionRows->flatten()->pluck('user_id')->unique()->values()->all();
-        if ($mentionedUserIds !== []) {
-            $extraNames = User::query()->whereIn('id', $mentionedUserIds)->pluck('name', 'id')->all();
-            foreach ($extraNames as $uid => $name) {
-                $userNames[$uid] = $name;
-            }
-        }
-
         $contract = $this->attachments->documentAccess();
 
         return $messages->map(fn (Message $m) => $this->formatSingle(
             $channel,
             $m,
             $viewerId,
+            $role,
             $memberRows,
             $userNames,
             $revokedIds,
@@ -248,6 +258,7 @@ final class MessageService
         Channel $channel,
         Message $m,
         int $viewerId,
+        ChannelMemberRole $role,
         array $activeMemberIds,
         array $userNames,
         array $revokedIds,
@@ -271,11 +282,11 @@ final class MessageService
         ])->values()->all();
 
         $replyPreview = null;
-        if ($m->relationLoaded('replyTo') && $m->replyTo) {
+        if (! $isRetracted && $m->relationLoaded('replyTo') && $m->replyTo && (int) $m->replyTo->channel_id === (int) $channel->id) {
             $rp = $m->replyTo;
             $replyPreview = [
                 'id' => (int) $rp->id,
-                'author_name' => (string) ($userNames[$rp->author_id] ?? 'Cựu thành viên'),
+                'author_name' => in_array((int) $rp->author_id, $activeMemberIds, true) ? ($userNames[$rp->author_id] ?? 'Cựu thành viên') : 'Cựu thành viên',
                 'body' => $rp->status === MessageStatus::Retracted ? 'Tin nhắn đã được thu hồi' : mb_substr((string) $rp->body, 0, 140),
                 'retracted' => $rp->status === MessageStatus::Retracted,
             ];
@@ -300,9 +311,7 @@ final class MessageService
             'updated_at' => $m->updated_at?->toIso8601String(),
             'mentions' => $mentions,
             'attachments' => $attachments,
-            'can_edit' => $this->access->canEditMessage($channel, $m, $viewerId),
-            'can_retract' => $this->access->canRetractMessage($channel, $m, $viewerId),
-            'can_view_history_diff' => $this->access->canViewHistoryDiff($channel, $m, $viewerId),
+            ...$this->access->abilitiesForRole($channel, $m, $viewerId, $role),
         ];
     }
 }

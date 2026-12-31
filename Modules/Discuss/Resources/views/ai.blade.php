@@ -66,15 +66,27 @@ textarea{width:100%;display:block;margin:16px 0;resize:vertical;min-height:200px
     @else
     <section>
         <h2>Phân tích riêng của bạn</h2>
-        <p>Chỉ đọc tối đa 40 tin nhắn văn bản gần nhất trong kênh.</p>
+        @php($thread = $source['thread'] ?? null)
+        @php($aiUrl = '/modules/discuss/ai/'.$id.($thread ? '?thread='.$thread : ''))
+        @if($thread)
+            <p>Luồng #{{ $thread }} gồm tin gốc và tối đa 39 câu trả lời trực tiếp gần nhất.</p>
+            <a href="/modules/discuss?channel={{ $id }}&amp;around={{ $thread }}#m{{ $thread }}">Xem trong kênh</a>
+        @else
+            <p>Chỉ đọc tối đa 40 tin nhắn văn bản gần nhất trong kênh.</p>
+        @endif
+        <small>Giờ Việt Nam (UTC+7). Đề xuất chưa có điểm tin cậy đã hiệu chuẩn.</small>
         <p><small>Chấp nhận chỉ lưu đánh giá. Hệ thống không giao việc hoặc gửi tin nhắn.</small></p>
         @if($jobs->isEmpty() || $jobs->contains(fn ($j) => in_array($j->status->value, ['failed', 'expired'])))
-            <form method="post" action="/modules/discuss/ai/{{ $id }}">@csrf<button>Phân tích ngay</button></form>
+            <form method="post" action="{{ $aiUrl }}">@csrf<button>Phân tích ngay</button></form>
         @endif
         @if($jobs->contains(fn ($j) => in_array($j->status->value, ['queued', 'running'])))
-            <p role="status">Đang xử lý… <a href="/modules/discuss/ai/{{ $id }}">Làm mới</a></p>
+            <p role="status">Đang xử lý… <a href="{{ $aiUrl }}">Làm mới</a></p>
             @if(request()->integer('wait') < 15)
-            <script>setTimeout(() => location.replace('/modules/discuss/ai/{{ $id }}?wait={{ max(0, request()->integer('wait')) + 1 }}'), 2000)</script>
+            <script>
+              const next = new URL(location.href);
+              next.searchParams.set('wait', '{{ max(0, request()->integer('wait')) + 1 }}');
+              setTimeout(() => location.replace(next.href), 2000);
+            </script>
             @endif
         @endif
         @if($jobs->contains(fn ($j) => $j->status->value === 'failed'))
@@ -113,7 +125,7 @@ textarea{width:100%;display:block;margin:16px 0;resize:vertical;min-height:200px
             </article>
         @endforeach
         @if($id)
-            <small>Đến {{ $jobs['DSC-AI-01']->cutoff_at->format('H:i d/m/Y') }}</small>
+            <small>Đến {{ $jobs['DSC-AI-01']->cutoff_at->setTimezone('Asia/Ho_Chi_Minh')->format('H:i d/m/Y') }}</small>
             @include('discuss::ai-review', ['job' => $jobs['DSC-AI-01'], 'status' => $summary['decision_status'] ?? 'pending', 'draft' => null])
         @endif
     @endif

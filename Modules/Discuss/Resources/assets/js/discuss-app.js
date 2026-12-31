@@ -1,7 +1,7 @@
-import { el, toast, formatBytes, formatTime, initTheme, openModal, closeModal, closeAllOverlays } from '/modules/discuss/assets/js/discuss-ui.js';
-import { createAdaptiveTransport, mergeMessages } from '/modules/discuss/assets/js/discuss-transport.js';
-import { createOutbox } from '/modules/discuss/assets/js/discuss-outbox.js';
-import { findActiveMentionQuery, filterMentionCandidates, encodeMentionsInBody, splitMentionSegments } from '/modules/discuss/assets/js/discuss-mentions.js';
+import { el, toast, formatBytes, formatTime, initTheme, openModal, closeModal, closeAllOverlays } from './discuss-ui.js';
+import { createAdaptiveTransport, mergeMessages } from './discuss-transport.js';
+import { createOutbox } from './discuss-outbox.js';
+import { findActiveMentionQuery, filterMentionCandidates, encodeMentionsInBody, splitMentionSegments } from './discuss-mentions.js';
 
 const cfgEl = document.getElementById('dsc-config');
 if (cfgEl) {
@@ -17,10 +17,12 @@ function boot(cfg) {
   const unitKey = String(cfg.unitKey || 'default');
   const membersMap = cfg.members || {};
   const membersList = Array.isArray(cfg.membersList) ? cfg.membersList : [];
-  let rowVersion = Number(cfg.rowVersion || 0);
+  const rowVersion = Number(cfg.rowVersion || 0);
   let lastId = Number(cfg.lastId || 0);
   let oldestId = Number(cfg.oldestId || 0);
   let isArchived = Boolean(cfg.archived);
+  let revoked = false;
+  const live = Boolean(cfg.liveView);
 
   initTheme(document.getElementById('dsc-theme-toggle'));
 
@@ -39,9 +41,13 @@ function boot(cfg) {
     if (body !== null && method !== 'GET') {
       init.body = JSON.stringify(body);
     }
-    const res = await fetch(url, init);
-    const data = await res.json().catch(() => ({}));
-    return { ok: res.ok, status: res.status, data };
+    try {
+      const res = await fetch(url, init);
+      const data = await res.json().catch(() => ({}));
+      return { ok: res.ok && !revoked, status: res.status, data };
+    } catch {
+      return { ok: false, status: 0, data: { message: 'Mất kết nối. Vui lòng thử lại.' } };
+    }
   }
 
   function uuid() {
@@ -73,6 +79,17 @@ function boot(cfg) {
 
   // Quick sidebar channel search
   const quickFilter = document.getElementById('dsc-quick-filter');
+  document.querySelectorAll('[data-dismiss-pane]').forEach((btn) => {
+    btn.addEventListener('click', () => document.getElementById(btn.dataset.dismissPane)?.classList.remove('open'));
+  });
+  const searchToggle = document.getElementById('dsc-toggle-search');
+  const searchForm = document.getElementById('dsc-search-form');
+  searchToggle?.setAttribute('aria-expanded', String(!searchForm?.hidden));
+  searchToggle?.addEventListener('click', () => {
+    searchForm.hidden = !searchForm.hidden;
+    searchToggle.setAttribute('aria-expanded', String(!searchForm.hidden));
+    if (!searchForm.hidden) document.getElementById('dsc-search-q')?.focus();
+  });
   quickFilter?.addEventListener('input', () => {
     const q = quickFilter.value.trim().toLowerCase();
     document.querySelectorAll('[data-channel-item]').forEach((node) => {
@@ -85,9 +102,12 @@ function boot(cfg) {
   document.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
+      sidebar?.classList.add('open');
       quickFilter?.focus();
     } else if (e.key === 'Escape') {
       closeAllOverlays();
+      sidebar?.classList.remove('open');
+      rightPanel?.classList.remove('open');
       const pop = document.getElementById('dsc-mention-pop');
       if (pop) pop.hidden = true;
     }
@@ -96,7 +116,10 @@ function boot(cfg) {
   // Right panel tabs
   const tabs = document.querySelectorAll('.dsc-tab');
   function switchTab(tabName) {
-    tabs.forEach((t) => t.classList.toggle('on', t.dataset.tab === tabName));
+    tabs.forEach((t) => {
+      t.classList.toggle('on', t.dataset.tab === tabName);
+      t.setAttribute('aria-selected', String(t.dataset.tab === tabName));
+    });
     document.querySelectorAll('.dsc-tab-body').forEach((b) => b.classList.toggle('on', b.dataset.tabBody === tabName));
     if (tabName === 'files' && channelId > 0) loadChannelFiles();
   }
@@ -113,7 +136,11 @@ function boot(cfg) {
       credentials: 'same-origin',
       headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrf },
       body: fd,
-    });
+    }).catch(() => null);
+    if (!res) {
+      toast('Mất kết nối. Vui lòng thử tạo kênh lại.', 'error');
+      return;
+    }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       toast(data.message || 'Không thể tạo kênh.', 'error');
@@ -356,7 +383,21 @@ function boot(cfg) {
     openModal('modal-preview');
   }
 
-  function buildMessageElement(m) {
+  function selectReply(id, name) {
+    const reply = document.getElementById('reply');
+    const cancel = document.getElementById('cancel');
+    if (!reply || !cancel) return;
+    reply.value = id || '';
+    cancel.hidden = !id;
+    cancel.textContent = id ? 'Trả lời ' + name + ' ×' : '';
+    if (id) document.getElementById('body')?.focus();
+  }
+  document.querySelectorAll('[data-reply]').forEach((button) => {
+    button.addEventListener('click', () => selectReply(button.dataset.reply, button.dataset.name));
+  });
+  document.getElementById('cancel')?.addEventListener('click', () => selectReply(null));
+
+  function buildMessageElement(m, inThread = false) {
     const who = m.author_name || 'Cựu thành viên';
     const meta = el('div', { className: 'row' }, [
       el('b', { text: who }),
@@ -380,7 +421,7 @@ function boot(cfg) {
       ]));
     } else {
       if (m.reply_preview) {
-        content.appendChild(el('blockquote', { text: '↳ ' + (m.reply_preview.author_name ? m.reply_preview.author_name + ': ' : '') + (m.reply_preview.body || '') }));
+        content.appendChild(el('blockquote', { dataset: { parentId: m.reply_preview.id }, text: '↳ ' + (m.reply_preview.author_name ? m.reply_preview.author_name + ': ' : '') + (m.reply_preview.body || '') }));
       }
       const p = el('p', { className: 'text' });
       appendBodyWithMentions(p, m.body || '');
@@ -388,11 +429,16 @@ function boot(cfg) {
       content.appendChild(renderAttachmentNodes(m.attachments));
 
       const actions = el('div', { className: 'dsc-msg-actions' });
-      if (!isArchived) {
+      if (!isArchived && !inThread && live) {
+        actions.appendChild(el('button', {
+          type: 'button', className: 'quiet', text: 'Trả lời', onClick: () => selectReply(m.id, who),
+        }));
+      }
+      if (!inThread) {
         actions.appendChild(el('button', {
           type: 'button',
           className: 'quiet',
-          text: m.reply_count > 0 ? 'Thread (' + m.reply_count + ')' : 'Trả lời Thread',
+          text: m.reply_count > 0 ? 'Luồng (' + m.reply_count + ')' : 'Mở luồng',
           onClick: () => openThread(m.id),
         }));
       }
@@ -410,7 +456,7 @@ function boot(cfg) {
 
     return el('div', {
       className: 'msg',
-      id: 'm' + String(m.id),
+      id: (inThread ? 'thread-m' : 'm') + String(m.id),
       dataset: { messageId: String(m.id), editVersion: String(m.edit_version || 1) },
     }, [
       el('span', { className: 'avatar', text: who.slice(0, 1).toUpperCase() }),
@@ -419,22 +465,49 @@ function boot(cfg) {
   }
 
   function upsertMessageNode(m, atTop = false) {
-    if (!msgList) return;
+    if (!msgList || revoked || !m?.id || (m.channel_id && Number(m.channel_id) !== channelId)) return;
+    const prev = knownMessages.get(m.id);
+    if (prev?.retracted && !m.retracted) return;
+    if (prev && prev.edit_version > m.edit_version) return;
+    knownMessages.set(m.id, m);
     const empty = msgList.querySelector('.empty');
     if (empty) empty.remove();
     const existing = msgList.querySelector('[data-message-id="' + String(m.id) + '"]');
+    if (existing && Number(existing.dataset.editVersion) > Number(m.edit_version)) return;
     const node = buildMessageElement(m);
     if (existing) {
       existing.replaceWith(node);
     } else if (atTop && msgList.firstChild) {
       msgList.insertBefore(node, msgList.firstChild);
     } else {
-      msgList.appendChild(node);
+      const later = lastId > m.id
+        ? Array.from(msgList.querySelectorAll('[data-message-id]')).find((other) => Number(other.dataset.messageId) > m.id)
+        : null;
+      msgList.insertBefore(node, later || null);
     }
     const mid = Number(m.id);
     if (mid > lastId) lastId = mid;
     if (oldestId === 0 || mid < oldestId) oldestId = mid;
   }
+
+  msgList?.querySelectorAll('.msg').forEach((node) => {
+    const text = node.querySelector('p.text');
+    if (text?.textContent.includes('<@') && cfg.liveView) {
+      const raw = text.textContent;
+      text.replaceChildren();
+      appendBodyWithMentions(text, raw);
+    }
+    const edit = node.querySelector('[data-edit-own]');
+    const fallback = node.querySelector('[data-fallback-edit]');
+    if (!edit || !fallback) return;
+    edit.hidden = false;
+    node.querySelector('[data-open-retract]').hidden = false;
+    fallback.hidden = true;
+    edit.addEventListener('click', () => openEditModal({
+      id: Number(edit.dataset.editOwn), body: fallback.querySelector('textarea').value,
+      edit_version: Number(node.dataset.editVersion),
+    }));
+  });
 
   // Upgrade initial SSR message buttons (edit / retract / history / thread / preview)
   document.querySelectorAll('[data-open-thread]').forEach((b) => {
@@ -506,15 +579,25 @@ function boot(cfg) {
 
   // Thread panel loader
   let activeThreadParentId = 0;
+  let threadRequest = 0;
+  const analysisLink = document.getElementById('dsc-thread-analysis');
   async function openThread(parentId) {
+    const requestId = ++threadRequest;
+    if (activeThreadParentId !== parentId) {
+      const input = document.getElementById('thread-reply-input');
+      if (input) input.value = '';
+    }
     activeThreadParentId = parentId;
     switchTab('thread');
     rightPanel?.classList.add('open');
     const host = document.getElementById('dsc-thread-body');
     const form = document.getElementById('form-thread-reply');
     if (!host) return;
-    host.replaceChildren(el('div', { className: 'dsc-skeleton' }), el('div', { className: 'dsc-skeleton' }));
+    if (analysisLink) analysisLink.hidden = true;
+    if (form) form.hidden = true;
+    host.replaceChildren(el('div', { className: 'dsc-skeleton' }));
     const res = await apiJson('GET', '/modules/discuss/api/channels/' + String(channelId) + '/messages/' + String(parentId) + '/thread');
+    if (requestId !== threadRequest || revoked) return;
     if (!res.ok || !res.data.parent) {
       host.replaceChildren(el('p', { className: 'hint', text: 'Không thể tải luồng trả lời.' }));
       return;
@@ -525,29 +608,39 @@ function boot(cfg) {
         el('p', { className: 'text', text: res.data.parent.retracted ? 'Tin nhắn đã được thu hồi' : res.data.parent.body }),
       ]),
       el('hr'),
-      ...(res.data.replies || []).map((rep) => buildMessageElement(rep))
+      ...(res.data.replies || []).map((rep) => buildMessageElement(rep, true))
     );
-    if (form) form.hidden = isArchived;
+    if (form) form.hidden = isArchived || res.data.parent.retracted;
+    if (analysisLink && cfg.allowThreadAnalysis && !res.data.parent.retracted) {
+      analysisLink.href = '/modules/discuss/ai/' + channelId + '?thread=' + parentId;
+      analysisLink.hidden = false;
+    }
   }
 
   document.getElementById('form-thread-reply')?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    if (!activeThreadParentId || !channelId) return;
+    const form = e.currentTarget;
+    if (!activeThreadParentId || !channelId || form.dataset.busy || form.hidden) return;
+    const parent = activeThreadParentId;
     const input = document.getElementById('thread-reply-input');
     const body = input?.value.trim() || '';
     if (!body) return;
+    form.dataset.busy = '1';
     const res = await apiJson('POST', '/modules/discuss/api/channels/' + String(channelId) + '/messages', {
       body,
-      reply_to_id: activeThreadParentId,
+      reply_to_id: parent,
       client_req_id: uuid(),
     });
+    delete form.dataset.busy;
     if (!res.ok) {
       toast(res.data.message || 'Không gửi được trả lời.', 'error');
       return;
     }
-    if (input) input.value = '';
-    if (res.data.message) upsertMessageNode(res.data.message);
-    openThread(activeThreadParentId);
+    if (live && res.data.message) upsertMessageNode(res.data.message);
+    if (activeThreadParentId === parent) {
+      if (input?.value.trim() === body) input.value = '';
+      openThread(parent);
+    }
   });
 
   // Edit / Retract Modals & History Drawer
@@ -574,7 +667,8 @@ function boot(cfg) {
       return;
     }
     closeModal('modal-edit');
-    if (res.data.message) upsertMessageNode(res.data.message);
+    if (res.data.message) applyRevision(res.data.message);
+    if (activeThreadParentId) openThread(activeThreadParentId);
     toast('Đã lưu chỉnh sửa.', 'ok');
   });
 
@@ -595,7 +689,8 @@ function boot(cfg) {
       return;
     }
     closeModal('modal-retract');
-    if (res.data.message) upsertMessageNode(res.data.message);
+    if (res.data.message) applyRevision(res.data.message);
+    if (activeThreadParentId) openThread(activeThreadParentId);
     toast('Đã thu hồi tin nhắn.', 'ok');
   });
 
@@ -644,14 +739,16 @@ function boot(cfg) {
   const outbox = userId > 0 ? createOutbox({
     userId,
     unitKey,
+    channelId,
     sendFn: async (item) => {
       const res = await apiJson('POST', '/modules/discuss/api/channels/' + String(item.channelId) + '/messages', {
         body: item.body,
         reply_to_id: item.replyToId,
+        mention: item.mention,
         client_req_id: item.clientReqId,
       });
       if (res.ok && res.data.message) {
-        if (Number(item.channelId) === channelId) {
+        if (live && Number(item.channelId) === channelId) {
           upsertMessageNode(res.data.message);
           scrollToBottom();
         }
@@ -663,7 +760,7 @@ function boot(cfg) {
   }) : null;
 
   function renderOutbox(items) {
-    if (!outboxHost) return;
+    if (!outboxHost || revoked || !live) return;
     const statusLabel = { pending: 'Đang chờ gửi', sending: 'Đang gửi…', sent: 'Đã gửi', failed: 'Gửi thất bại' };
     outboxHost.replaceChildren(...(items || []).map((it) =>
       el('div', { className: 'dsc-outbox-item' }, [
@@ -674,14 +771,24 @@ function boot(cfg) {
         ]),
         el('div', { className: 'row' }, [
           it.status !== 'sending' ? el('button', { type: 'button', className: 'quiet', text: 'Gửi lại', onClick: () => outbox?.retry(it.clientReqId) }) : null,
-          el('button', { type: 'button', className: 'quiet danger', text: 'Hủy', onClick: () => outbox?.cancel(it.clientReqId) }),
+          it.status !== 'sending' ? el('button', { type: 'button', className: 'quiet danger', text: 'Hủy', onClick: () => outbox?.cancel(it.clientReqId) }) : null,
         ]),
       ])
     ));
   }
 
-  if (outbox) {
-    outbox.purgeForeignUsers().then(() => outbox.list(channelId)).then(renderOutbox).catch(() => {});
+  async function flushPending() {
+    if (!outbox || !live || revoked || !navigator.onLine || isArchived) return;
+    await outbox.flush(channelId).catch(() => toast('Không đọc được hàng đợi ngoại tuyến.', 'error'));
+  }
+  if (outbox && live) {
+    outbox.purgeForeignUsers().then(() => outbox.list(channelId)).then((items) => {
+      renderOutbox(items);
+      if (items.length) flushPending();
+    }).catch(() => {});
+    window.setInterval(() => {
+      if (!document.hidden && outboxHost?.childElementCount) flushPending();
+    }, 30000);
   }
 
   // Logout safety warning & outbox cleanup
@@ -699,7 +806,7 @@ function boot(cfg) {
 
   // Composer: drag-drop multi-file + upload progress + @mention autocomplete
   const composerForm = document.getElementById('dsc-composer-form');
-  const composerBox = document.getElementById('dsc-composer');
+  const composerBox = composerForm;
   const textarea = document.getElementById('body');
   const fileInput = document.getElementById('dsc-file-input');
   const fileChips = document.getElementById('dsc-file-chips');
@@ -730,10 +837,18 @@ function boot(cfg) {
     ));
   }
 
+  function selectFiles(files) {
+    if (files.length > cfg.maxFiles || files.some((f) => f.size > cfg.maxFileKb * 1024)) {
+      toast('Vượt số lượng hoặc kích thước tệp cho phép. Hãy chọn lại.', 'error');
+      return;
+    }
+    queuedFiles = files;
+    renderFileChips();
+  }
   fileInput?.addEventListener('change', () => {
     if (fileInput.files) {
-      queuedFiles = Array.from(fileInput.files).slice(0, 5);
-      renderFileChips();
+      selectFiles(Array.from(fileInput.files));
+      fileInput.value = '';
     }
   });
 
@@ -753,8 +868,7 @@ function boot(cfg) {
     composerBox.addEventListener('drop', (e) => {
       const files = Array.from(e.dataTransfer?.files || []);
       if (files.length > 0) {
-        queuedFiles = queuedFiles.concat(files).slice(0, 5);
-        renderFileChips();
+        selectFiles(queuedFiles.concat(files));
       }
     });
   }
@@ -845,7 +959,7 @@ function boot(cfg) {
       if (target) {
         const mid = Number(target.dataset.messageId);
         const known = knownMessages.get(mid);
-        const pText = target.querySelector('p.text')?.textContent || '';
+        const pText = target.querySelector('[data-fallback-edit] textarea')?.value || target.querySelector('p.text')?.textContent || '';
         e.preventDefault();
         openEditModal({
           id: mid,
@@ -855,7 +969,7 @@ function boot(cfg) {
         return;
       }
     }
-    if (e.key === 'Enter' && !e.shiftKey) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
       composerForm?.requestSubmit();
     }
@@ -937,7 +1051,7 @@ function boot(cfg) {
 
   composerForm?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    if (!channelId || !textarea) return;
+    if (!channelId || !textarea || isArchived || revoked || composerForm.dataset.busy) return;
     const rawBody = textarea.value.trim();
     if (!rawBody) return;
 
@@ -945,29 +1059,63 @@ function boot(cfg) {
     const replyVal = document.getElementById('reply')?.value || '';
     const docCode = composerForm.querySelector('[name="document_code"]')?.value.trim() || '';
     const docVer = composerForm.querySelector('[name="document_version"]')?.value.trim() || '';
+    const mentionSelect = composerForm.querySelector('[name="mention"]');
+    const mention = Number(mentionSelect?.value || 0) || null;
+    const files = queuedFiles.slice();
     const clientReqId = uuid();
-
-    if (!navigator.onLine) {
-      if (queuedFiles.length > 0) {
-        toast('Cần kết nối mạng để tải tệp đính kèm lên.', 'error');
-        return;
-      }
-      if (outbox) {
-        await outbox.enqueue({ channelId, body: encodedBody, replyToId: replyVal ? Number(replyVal) : null, clientReqId });
+    const submit = composerForm.querySelector('[type="submit"]');
+    composerForm.dataset.busy = '1';
+    submit.disabled = true;
+    function finish() {
+      delete composerForm.dataset.busy;
+      submit.disabled = false;
+      if (uploadBar) uploadBar.hidden = true;
+    }
+    function clearSent() {
+      if (textarea.value.trim() === rawBody) {
         textarea.value = '';
         selectedMentions.clear();
-        toast('Đang mất mạng — tin nhắn đã lưu vào hàng đợi gửi lại.', 'info');
+        closeMentionPop();
       }
+      const codeField = composerForm.querySelector('[name="document_code"]');
+      const versionField = composerForm.querySelector('[name="document_version"]');
+      if (codeField?.value.trim() === docCode && versionField?.value.trim() === docVer) {
+        codeField.value = '';
+        versionField.value = '';
+      }
+      if (Number(mentionSelect?.value) === mention) mentionSelect.value = '';
+      if (document.getElementById('reply')?.value === replyVal) selectReply(null);
+      queuedFiles = queuedFiles.filter((file) => !files.includes(file));
+      renderFileChips();
+    }
+    async function saveOffline() {
+      try {
+        if (files.length || docCode || docVer || !outbox || !window.indexedDB) {
+          toast('Chưa gửi được. Hãy giữ nguyên nội dung và thử lại khi có mạng. Tệp và liên kết tài liệu cần kết nối.', 'error');
+          return;
+        }
+        await outbox.enqueue({ channelId, body: encodedBody, mention, replyToId: replyVal ? Number(replyVal) : null, clientReqId });
+        clearSent();
+        toast('Đã lưu tin nhắn vào hàng đợi trên thiết bị này.', 'info');
+      } catch {
+        toast('Không lưu được tin ngoại tuyến. Nội dung vẫn còn trong ô soạn.', 'error');
+      } finally {
+        finish();
+      }
+    }
+    if (!navigator.onLine) {
+      await saveOffline();
       return;
     }
 
     const fd = new FormData();
     fd.append('body', encodedBody);
     fd.append('client_req_id', clientReqId);
+    if (mention) fd.append('mention', String(mention));
     if (replyVal) fd.append('reply_to_id', replyVal);
     if (docCode) fd.append('document_code', docCode);
     if (docVer) fd.append('document_version', docVer);
-    queuedFiles.forEach((f) => fd.append('attachments[]', f));
+    files.forEach((f) => fd.append('attachments[]', f));
 
     const xhr = new XMLHttpRequest();
     xhr.open('POST', '/modules/discuss/api/channels/' + String(channelId) + '/messages');
@@ -985,41 +1133,23 @@ function boot(cfg) {
       };
     }
 
+    xhr.timeout = 60000;
     xhr.onload = () => {
-      if (uploadBar) uploadBar.hidden = true;
+      finish();
+      if (revoked) return;
       let data = {};
-      try { data = JSON.parse(xhr.responseText || '{}'); } catch (_e) {}
-      if (xhr.status >= 200 && xhr.status < 300) {
-        textarea.value = '';
-        selectedMentions.clear();
-        queuedFiles = [];
-        if (fileInput) fileInput.value = '';
-        renderFileChips();
-        const cancelBtn = document.getElementById('cancel');
-        const replyInput = document.getElementById('reply');
-        if (replyInput) replyInput.value = '';
-        if (cancelBtn) cancelBtn.hidden = true;
-        if (data.message) {
-          upsertMessageNode(data.message);
-          scrollToBottom();
-        }
+      try { data = JSON.parse(xhr.responseText || '{}'); } catch {}
+      if (xhr.status >= 200 && xhr.status < 300 && data.message?.id) {
+        clearSent();
+        upsertMessageNode(data.message);
+        scrollToBottom();
         transport?.notifyActivity();
       } else {
         toast(data.message || 'Gửi tin nhắn thất bại (' + xhr.status + ').', 'error');
       }
     };
-
-    xhr.onerror = async () => {
-      if (uploadBar) uploadBar.hidden = true;
-      if (queuedFiles.length === 0 && outbox) {
-        await outbox.enqueue({ channelId, body: encodedBody, replyToId: replyVal ? Number(replyVal) : null, clientReqId });
-        textarea.value = '';
-        selectedMentions.clear();
-        toast('Lỗi mạng — tin nhắn đã lưu tạm để tự gửi lại.', 'info');
-      } else {
-        toast('Lỗi kết nối khi tải tệp lên.', 'error');
-      }
-    };
+    xhr.onerror = xhr.ontimeout = saveOffline;
+    xhr.onabort = finish;
 
     xhr.send(fd);
   });
@@ -1044,43 +1174,65 @@ function boot(cfg) {
     if (offlineBanner) offlineBanner.hidden = state !== 'offline';
   }
 
+  const jump = document.getElementById('dsc-jump');
+  jump?.addEventListener('click', () => {
+    scrollToBottom();
+    jump.hidden = true;
+  });
+  scrollBox?.addEventListener('scroll', () => {
+    if (jump && isNearBottom()) jump.hidden = true;
+  });
+
+  function applyRevision(m) {
+    const node = msgList?.querySelector('[data-message-id="' + m.id + '"]');
+    if (node && Number(node.dataset.editVersion) > Number(m.edit_version)) return;
+    if (node) upsertMessageNode(m);
+    msgList?.querySelectorAll('[data-parent-id="' + m.id + '"]').forEach((quote) => {
+      quote.textContent = '↳ ' + (m.retracted ? 'Tin đã thu hồi' : String(m.body || '').slice(0, 160));
+    });
+    if (m.retracted && Number(document.getElementById('reply')?.value) === m.id) selectReply(null);
+    if (m.retracted && Number(document.getElementById('edit-msg-id')?.value) === m.id) {
+      closeModal('modal-edit');
+      document.getElementById('edit-msg-body').value = '';
+    }
+  }
+
   let transport = null;
-  if (channelId > 0 && msgList) {
+  if (channelId > 0 && msgList && live) {
     transport = createAdaptiveTransport({
       channelId,
       driver: cfg.realtimeDriver || 'polling',
       echo: window.Echo || null,
       initialAfterId: lastId,
       initialVersion: rowVersion,
+      initialRevision: Number(cfg.revisionCursor || 0),
       minIntervalMs: Number(cfg.pollMinMs || 2500),
       maxIntervalMs: Number(cfg.pollMaxMs || 15000),
       onStatus: setConnStatus,
       onRevoked: () => {
-        if (msgList) {
-          msgList.replaceChildren(el('div', { className: 'empty' }, [
-            el('h2', { text: 'Bạn không còn quyền truy cập kênh này' }),
-            el('p', { text: 'Kết nối dữ liệu đã được ngắt.' }),
-          ]));
-        }
-        toast('Quyền truy cập kênh đã bị thu hồi.', 'error');
+        revoked = true;
+        knownMessages.clear();
+        cfgEl.remove();
+        closeAllOverlays();
+        document.querySelectorAll('.dsc-backdrop, .dsc-drawer-backdrop').forEach((node) => node.remove());
+        document.querySelector('.dsc-shell')?.replaceChildren(el('main', { className: 'empty', role: 'alert' }, [
+          el('h2', { text: 'Bạn không còn quyền truy cập kênh này' }),
+          el('a', { href: '/modules/discuss', text: 'Về danh sách kênh' }),
+        ]));
       },
       onSync: (data) => {
         const shouldScroll = isNearBottom();
-        if (Array.isArray(data.messages)) {
-          const { added } = mergeMessages(knownMessages, data.messages);
-          added.forEach((m) => upsertMessageNode(m));
+        const incoming = Array.isArray(data.messages) ? data.messages : [];
+        const changes = Array.isArray(data.updated_messages) ? data.updated_messages : [];
+        const { added, updated } = mergeMessages(knownMessages, incoming);
+        added.forEach((m) => upsertMessageNode(m));
+        updated.forEach(applyRevision);
+        changes.forEach(applyRevision);
+        const threadOpen = activeThreadParentId && document.querySelector('[data-tab-body="thread"].on');
+        if (threadOpen && [...incoming, ...changes].some((m) => m.id === activeThreadParentId || m.reply_to_id === activeThreadParentId)) {
+          openThread(activeThreadParentId);
         }
-        if (Array.isArray(data.updated_messages)) {
-          data.updated_messages.forEach((m) => upsertMessageNode(m));
-        }
-        if (Array.isArray(data.retracted_ids)) {
-          data.retracted_ids.forEach((rawId) => {
-            const node = msgList.querySelector('[data-message-id="' + String(rawId) + '"]');
-            if (node && node.querySelector('p.text')) {
-              upsertMessageNode({ id: Number(rawId), retracted: true, author_name: 'Thành viên', edit_version: 99 });
-            }
-          });
-        }
+        if (added.length && !shouldScroll && jump) jump.hidden = false;
         if (typingEl) {
           const typers = Array.isArray(data.typing_users) ? data.typing_users : [];
           typingEl.textContent = typers.length > 0
@@ -1090,9 +1242,14 @@ function boot(cfg) {
         const badge = document.getElementById('sidebar-unread-total');
         if (badge && typeof data.unread_total === 'number') {
           badge.textContent = String(data.unread_total);
+          badge.hidden = data.unread_total === 0;
         }
-        if (data.channel && typeof data.channel.row_version === 'number') {
-          rowVersion = data.channel.row_version;
+        if (data.channel && data.channel.row_version !== rowVersion) {
+          const notice = document.getElementById('dsc-channel-change');
+          if (notice) notice.hidden = false;
+          isArchived = Boolean(data.channel.archived);
+          if (composerForm) composerForm.hidden = isArchived;
+          if (isArchived) document.getElementById('form-thread-reply')?.setAttribute('hidden', '');
         }
         if (shouldScroll) scrollToBottom();
       },
@@ -1107,19 +1264,30 @@ function boot(cfg) {
         pollStatus.textContent = 'Đã làm mới · ' + String(data.unread_total || 0) + ' chưa đọc';
       }
     });
+    // Preserve the opt-in default and remember the choice for this account and unit.
+    const preference = 'discuss:auto:' + userId + ':' + unitKey;
+    if (autoBox) {
+      try { autoBox.checked = localStorage.getItem(preference) === '1'; } catch {}
+    }
+    if (document.hidden) transport.setHidden(true);
+    if (autoBox?.checked) transport.start();
+    else transport.pause();
+    if (!navigator.onLine) transport.setOffline(true);
     autoBox?.addEventListener('change', () => {
+      try { localStorage.setItem(preference, autoBox.checked ? '1' : '0'); } catch {}
       if (autoBox.checked) {
         transport.start();
         if (pollStatus) pollStatus.textContent = 'Đang bật tự làm mới.';
       } else {
-        transport.stop();
+        transport.pause();
         if (pollStatus) pollStatus.textContent = 'Đã tắt tự làm mới.';
       }
     });
 
     window.addEventListener('online', () => {
       transport.setOffline(false);
-      outbox?.flush();
+      setConnStatus('connected');
+      flushPending();
       toast('Đã có mạng trở lại — đang đồng bộ tin nhắn.', 'ok');
     });
     window.addEventListener('offline', () => {
@@ -1127,13 +1295,19 @@ function boot(cfg) {
       toast('Bạn đang ngoại tuyến.', 'error');
     });
     document.addEventListener('visibilitychange', () => {
-      if (autoBox?.checked) transport.setHidden(document.hidden);
+      transport.setHidden(document.hidden);
+      if (!document.hidden) flushPending();
     });
   }
 
   // Highlight deep-linked message (?around=ID or #mID)
-  if (cfg.aroundId) {
-    const target = document.getElementById('m' + String(cfg.aroundId));
+  const anchor = /^#m([1-9][0-9]*)$/.exec(location.hash);
+  const targetId = cfg.aroundId || (anchor && Number(anchor[1]));
+  if (targetId) {
+    const target = document.getElementById('m' + String(targetId));
+    if (!target && !cfg.aroundId && channelId && live) {
+      location.replace('?channel=' + channelId + '&around=' + targetId + '#m' + targetId);
+    }
     if (target) {
       target.classList.add('highlighted');
       target.scrollIntoView({ block: 'center' });

@@ -8,7 +8,7 @@ use Illuminate\Support\Str;
 /** Offline, extractive baseline. Ranking scores are not calibrated probabilities. */
 final class ThreadAnalyzer
 {
-    public const VERSION = 'lexrank-vi-rules-v1';
+    public const VERSION = 'lexrank-vi-rules-v2';
 
     public function summarize(array $messages): array
     {
@@ -112,7 +112,7 @@ final class ThreadAnalyzer
         foreach ($messages as $m) {
             $text = trim($m->body);
             if (!$text || str_contains($text, '?') ||
-                preg_match('/\b(nói đùa|đùa thôi|chưa đồng ý|không nhận|không thể|chưa chốt|không phải|sẽ không|không (?:hủy|huỷ|dời|đổi|gửi|làm)|chưa hoàn thành)\b/iu', $text)) {
+                preg_match('/\b(nói đùa|đùa thôi|chưa đồng ý|chưa nhận|không nhận|chưa gửi|chưa nộp|không đồng ý|chưa quyết định|không phụ trách|chưa thể|không thể|chưa chốt|không phải|sẽ không|không (?:hủy|huỷ|dời|đổi|gửi|làm)|chưa hoàn thành)\b/iu', $text)) {
                 continue;
             }
             $status = match (true) {
@@ -127,16 +127,24 @@ final class ThreadAnalyzer
                 continue;
             }
             $parent = $roots[$m->reply_to_id] ?? null;
-            $key = $parent && in_array($status, ['updated', 'done', 'cancelled'], true) ? $parent : $m->id;
+            $acceptsProposal = $parent && $status === 'agreed' && $actions[$parent]['detected_status'] === 'proposed';
+            $key = $parent && ($acceptsProposal || in_array($status, ['updated', 'done', 'cancelled'], true)) ? $parent : $m->id;
+            if (isset($actions[$key]) && in_array($actions[$key]['detected_status'], ['done', 'cancelled'], true)) {
+                continue;
+            }
             $roots[$m->id] = $key;
             $old = $actions[$key] ?? [];
             // A mention is not consent. Only an explicit first-person commitment can infer an owner.
             $self = preg_match('/^(mình|tôi|em|tớ)\s+(sẽ|nhận|phụ trách|cam kết|đảm nhận)\b/iu', $text);
             $owner = $self && in_array((int) $m->author_id, $activeUsers, true) ? (int) $m->author_id : null;
+            $due = $this->due($text, $m->sent_at);
+            if ($acceptsProposal && $due === null && ! preg_match('/[0-9]|ngày|mai|hôm nay/iu', $text)) {
+                $due = $old['due_at'] ?? null;
+            }
             $actions[$key] = [
                 'title' => $old['title'] ?? Str::limit($text, 220),
                 'owner_id' => $owner ?? ($old['owner_id'] ?? null),
-                'due_at' => in_array($status, ['done', 'cancelled'], true) ? null : $this->due($text, $m->sent_at),
+                'due_at' => in_array($status, ['done', 'cancelled'], true) ? null : $due,
                 'detected_status' => $status,
                 'source_message_ids' => [...($old['source_message_ids'] ?? []), $m->id],
             ];
@@ -146,7 +154,7 @@ final class ThreadAnalyzer
 
     private function due(string $text, string $sent): ?string
     {
-        $base = CarbonImmutable::parse($sent, 'Asia/Ho_Chi_Minh');
+        $base = CarbonImmutable::parse($sent, date_default_timezone_get())->setTimezone('Asia/Ho_Chi_Minh');
         $day = null;
         if (preg_match('/\b(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})\b/u', $text, $m)) {
             if (!checkdate((int) $m[2], (int) $m[1], (int) $m[3])) {
@@ -160,6 +168,11 @@ final class ThreadAnalyzer
         if (!$day || !preg_match('/\b([01]?\d|2[0-3])(?:\s*(?:h|giờ)(?:\s*([0-5]\d))?(?!\s*\d)|:([0-5]\d))\b/iu', $text, $time)) {
             return null;
         }
-        return $day->setTime((int) $time[1], (int) ($time[3] ?? $time[2] ?? 0))->toDateTimeString();
+        $hour = (int) $time[1];
+        if ($hour < 12 && preg_match('/\b(chiều|tối)\b/iu', $text)) {
+            $hour += 12;
+        }
+
+        return $day->setTime($hour, (int) ($time[3] ?? $time[2] ?? 0))->toDateTimeString();
     }
 }

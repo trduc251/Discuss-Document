@@ -40,7 +40,8 @@ final class SyncController
     {
         $data = $request->validate([
             'after_id' => ['nullable', 'integer', 'min:0'],
-            'since' => ['nullable', 'string', 'max:64'],
+            'since' => ['nullable', 'string', 'max:64', 'date'],
+            'revision_cursor' => ['nullable', 'integer', 'min:0'],
             'since_version' => ['nullable', 'integer', 'min:0'],
         ]);
         $channel = Channel::query()->findOrFail($id);
@@ -50,7 +51,8 @@ final class SyncController
             (int) $request->user()->id,
             isset($data['after_id']) ? (int) $data['after_id'] : 0,
             $data['since'] ?? null,
-            isset($data['since_version']) ? (int) $data['since_version'] : null
+            isset($data['since_version']) ? (int) $data['since_version'] : null,
+            isset($data['revision_cursor']) ? (int) $data['revision_cursor'] : null
         ));
     }
 

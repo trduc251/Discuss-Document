@@ -138,16 +138,18 @@ final class SyncService
         $hasMoreAfter = false;
 
         if ($around !== null && $around > 0) {
-            $half = max(1, intdiv($size, 2));
+            $locked->messages()->findOrFail($around);
+            $half = intdiv($size + 1, 2);
+            $remaining = $size - $half;
             $older = $locked->messages()->with(['attachments', 'replyTo'])
                 ->where('id', '<=', $around)->orderByDesc('id')->limit($half + 1)->get();
             $hasMoreBefore = $older->count() > $half;
             $older = $older->take($half)->reverse()->values();
 
             $newer = $locked->messages()->with(['attachments', 'replyTo'])
-                ->where('id', '>', $around)->orderBy('id')->limit($half + 1)->get();
-            $hasMoreAfter = $newer->count() > $half;
-            $newer = $newer->take($half)->values();
+                ->where('id', '>', $around)->orderBy('id')->limit($remaining + 1)->get();
+            $hasMoreAfter = $newer->count() > $remaining;
+            $newer = $newer->take($remaining)->values();
 
             $rows = $older->concat($newer)->values();
         } elseif ($before !== null && $before > 0) {
@@ -177,6 +179,19 @@ final class SyncService
         ];
     }
 
+    private function revisions(int $channelId)
+    {
+        return DB::table('dsc_message_revisions as r')
+            ->join('dsc_messages as m', 'm.id', '=', 'r.message_id')
+            ->where('m.channel_id', $channelId)
+            ->whereNull('m.deleted_at');
+    }
+
+    public function revisionCursor(int $channelId): int
+    {
+        return (int) $this->revisions($channelId)->max('r.id');
+    }
+
     /**
      * Incremental real-time sync payload (signal-then-fetch safe, returns 404 if removed).
      */
@@ -185,38 +200,49 @@ final class SyncService
         int $viewerId,
         int $afterId = 0,
         ?string $sinceIso = null,
-        ?int $sinceVersion = null
+        ?int $sinceVersion = null,
+        ?int $revisionCursor = null
     ): array {
         $locked = $this->access->requireActiveChannel((int) $channel->id, $viewerId, false, true);
 
-        $newRows = $afterId > 0
-            ? $locked->messages()->with(['attachments', 'replyTo'])->where('id', '>', $afterId)->orderBy('id')->limit(50)->get()
-            : $locked->messages()->with(['attachments', 'replyTo'])->orderByDesc('id')->limit(50)->get()->reverse()->values();
+        $started = now()->toIso8601String();
+        $newRows = $locked->messages()->with(['attachments', 'replyTo'])
+            ->where('id', '>', $afterId)
+            ->orderBy('id', $afterId > 0 || $revisionCursor !== null ? 'asc' : 'desc')
+            ->limit(51)->get();
+        $moreMessages = $newRows->count() > 50 && ($afterId > 0 || $revisionCursor !== null);
+        $newRows = $newRows->take(50)->sortBy('id')->values();
 
+        $moreRevisions = false;
         $updatedRows = collect();
-        if ($sinceIso !== null && trim($sinceIso) !== '') {
-            try {
-                $sinceDt = CarbonImmutable::parse($sinceIso);
-                $updatedRows = $locked->messages()
-                    ->with(['attachments', 'replyTo'])
-                    ->where('id', '<=', $afterId > 0 ? $afterId : PHP_INT_MAX)
-                    ->where('updated_at', '>=', $sinceDt)
-                    ->orderBy('updated_at')
-                    ->limit(50)
-                    ->get();
-            } catch (\Throwable) {
-                $updatedRows = collect();
+        if ($revisionCursor !== null) {
+            // Second-precision timestamps cannot paginate multiple edits in the same second.
+            $changes = $this->revisions((int) $locked->id)->where('r.id', '>', $revisionCursor)
+                ->orderBy('r.id')->limit(51)->get(['r.id', 'r.message_id']);
+            $moreRevisions = $changes->count() > 50;
+            $changes = $changes->take(50);
+            $revisionCursor = (int) ($changes->last()->id ?? $revisionCursor);
+            $changedIds = $changes->pluck('message_id')->merge($newRows->pluck('reply_to_id'))->filter()->unique();
+            if ($changedIds->isNotEmpty()) {
+                $updatedRows = $locked->messages()->with(['attachments', 'replyTo'])
+                    ->where('id', '<=', $afterId)->whereIn('id', $changedIds)->orderBy('id')->get();
             }
+        } elseif ($sinceIso !== null && trim($sinceIso) !== '') {
+            $sinceDt = CarbonImmutable::parse($sinceIso)->setTimezone(config('app.timezone'));
+            $updatedRows = $locked->messages()->with(['attachments', 'replyTo'])
+                ->where('id', '<=', $afterId > 0 ? $afterId : PHP_INT_MAX)
+                ->where('updated_at', '>=', $sinceDt)->orderBy('updated_at')->orderBy('id')->limit(50)->get();
         }
 
-        $retractedIds = $locked->messages()
+        $retractedIds = $revisionCursor === null ? $locked->messages()
             ->where('status', MessageStatus::Retracted->value)
             ->orderByDesc('id')
             ->limit(50)
             ->pluck('id')
             ->map(fn ($id) => (int) $id)
             ->values()
-            ->all();
+            ->all() : $updatedRows->concat($newRows)
+                ->filter(fn ($m) => $m->status === MessageStatus::Retracted)->pluck('id')->values()->all();
 
         $joinedIds = $this->access->joinedChannelsQuery($viewerId)->pluck('id')->map(fn ($id) => (int) $id)->all();
         $unreadTotal = $this->notifications->unreadTotalForUser($viewerId, $joinedIds);
@@ -237,7 +263,9 @@ final class SyncService
             'updated_messages' => $this->messages->formatCollection($locked, $updatedRows, $viewerId),
             'retracted_ids' => $retractedIds,
             'typing_users' => $this->getTypingUsers((int) $locked->id, $viewerId),
-            'server_time' => now()->toIso8601String(),
+            'server_time' => $started,
+            'revision_cursor' => $revisionCursor,
+            'has_more' => $moreMessages || $moreRevisions,
         ];
     }
 
@@ -292,27 +320,24 @@ final class SyncService
 
     public function markRead(Channel $channel, int $userId, ?int $lastMessageId = null): int
     {
-        $locked = $this->access->requireActiveChannel((int) $channel->id, $userId, false, true);
-        $targetId = $lastMessageId ?? (int) ($locked->messages()->max('id') ?? 0);
-
-        if ($targetId > 0) {
-            $current = (int) (DB::table('dsc_channel_members')
-                ->where(['channel_id' => $locked->id, 'user_id' => $userId, 'status' => 'active'])
-                ->value('last_read_message_id') ?? 0);
-
-            if ($targetId > $current) {
-                DB::table('dsc_channel_members')
-                    ->where(['channel_id' => $locked->id, 'user_id' => $userId, 'status' => 'active'])
-                    ->update(['last_read_message_id' => $targetId]);
+        return DB::transaction(function () use ($channel, $userId, $lastMessageId): int {
+            $locked = $this->access->requireActiveChannel((int) $channel->id, $userId, true, true);
+            $member = $this->access->activeMember($locked, $userId, true);
+            abort_unless($member, 404);
+            $target = $lastMessageId !== null
+                ? (int) $locked->messages()->findOrFail($lastMessageId)->id
+                : (int) $locked->messages()->max('id');
+            $current = (int) $member->last_read_message_id;
+            if ($target > $current) {
+                $member->forceFill(['last_read_message_id' => $target])->save();
             }
-        }
+            DB::table('dsc_notifications')
+                ->where(['channel_id' => $locked->id, 'user_id' => $userId])
+                ->when($lastMessageId !== null, fn ($q) => $q->where('message_id', '<=', $target))
+                ->whereNull('read_at')->update(['read_at' => now()]);
 
-        DB::table('dsc_notifications')
-            ->where(['channel_id' => $locked->id, 'user_id' => $userId])
-            ->whereNull('read_at')
-            ->update(['read_at' => now()]);
-
-        return $targetId;
+            return max($current, $target);
+        });
     }
 
     private function typingCacheKey(int $channelId): string

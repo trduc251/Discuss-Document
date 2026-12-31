@@ -106,31 +106,17 @@
     'lastId' => ($messages ?? null) ? (int) ($messages->getCollection()->max('id') ?? 0) : 0,
     'oldestId' => ($messages ?? null) ? (int) ($messages->getCollection()->min('id') ?? 0) : 0,
     'aroundId' => $aroundId ?? null,
+    'liveView' => $scope === 'channel' && !$hasSearch && $messages?->onFirstPage(),
+    'revisionCursor' => $revisionCursor,
+    'maxFiles' => (int) config('discuss.upload.max_files'),
+    'maxFileKb' => (int) config('discuss.upload.max_kb'),
+    'allowThreadAnalysis' => app()->environment('local', 'testing') && $channel && !$channel->isDirect() && !$channel->archived_at,
     'realtimeDriver' => config('discuss.realtime.driver', 'polling'),
     'pollMinMs' => (int) config('discuss.poll.min_ms', 2500),
     'pollMaxMs' => (int) config('discuss.poll.max_ms', 15000),
     'members' => $members ?? [],
     'membersList' => $clientMembers,
 ], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!}</script>
-<script>
-(() => {
-  const reply = document.getElementById('reply');
-  const cancel = document.getElementById('cancel');
-  if (!reply || !cancel) return;
-  document.querySelectorAll('[data-reply]').forEach((el) => {
-    el.addEventListener('click', () => {
-      reply.value = el.dataset.reply;
-      cancel.hidden = false;
-      cancel.textContent = 'Trả lời ' + el.dataset.name + ' ×';
-      document.getElementById('body')?.focus();
-    });
-  });
-  cancel.addEventListener('click', () => {
-    reply.value = '';
-    cancel.hidden = true;
-  });
-})();
-</script>
 <script type="module" src="/modules/discuss/assets/js/discuss-app.js"></script>
 </body>
 </html>

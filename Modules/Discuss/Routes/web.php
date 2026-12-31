@@ -38,7 +38,7 @@ Route::prefix('modules/discuss')->name('modules.discuss.')
             Route::post('/members', 'members')->name('members');
             Route::post('/members/role', 'updateMemberRole')->name('members.role');
             Route::post('/archive', 'archive')->name('archive');
-            Route::post('/messages', 'send')->name('send');
+            Route::post('/messages', 'send')->middleware('throttle:discuss-send')->name('send');
             Route::post('/revise', 'revise')->name('revise');
             Route::get('/attachments/{id}', 'download')->whereNumber('id')->name('download');
             Route::post('/attachments/revoke', 'revokeAttachment')->name('attachments.revoke');

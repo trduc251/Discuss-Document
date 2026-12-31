@@ -19,6 +19,7 @@ class AiJob extends Model
     protected function casts(): array
     {
         return [
+            'thread_root_id' => 'integer',
             'task_code' => AiTaskCode::class,
             'status' => AiJobStatus::class,
             'cutoff_at' => 'datetime',

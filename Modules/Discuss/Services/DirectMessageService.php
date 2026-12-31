@@ -112,7 +112,7 @@ final class DirectMessageService
                 ->where('user_high_id', $high)
                 ->firstOrFail();
 
-            return Channel::query()->findOrFail($winner->channel_id);
+            return $this->access->requireActiveChannel((int) $winner->channel_id, $actorId);
         }
     }
 
@@ -134,6 +134,8 @@ final class DirectMessageService
 
     private function ensureBothMembersActive(Channel $channel, int $userA, int $userB): void
     {
+        abort_unless($channel->isDirect() && $this->access->sameUnit($channel, $userA)
+            && $this->access->sameUnit($channel, $userB), 404);
         foreach ([$userA, $userB] as $uid) {
             $member = $channel->members()->firstOrNew(['user_id' => $uid]);
             if (! $member->exists || $member->status !== ChannelMemberStatus::Active) {

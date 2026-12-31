@@ -3,6 +3,7 @@
 namespace Modules\Discuss\Services;
 
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Modules\Discuss\Enums\MessageStatus;
 use Modules\Discuss\Models\Message;
@@ -10,6 +11,35 @@ use Modules\Discuss\Models\Message;
 final class SearchService
 {
     public function __construct(private readonly ChannelAccessService $access) {}
+
+    public function applyFilters(Builder $query, array $filters): Builder
+    {
+        $keyword = trim((string) ($filters['q'] ?? ''));
+        if ($keyword !== '') {
+            $escaped = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($keyword)).'%';
+            // SQLite's built-in LOWER only folds ASCII.
+            $lower = 'LOWER';
+            if ($query->getConnection()->getDriverName() === 'sqlite') {
+                $query->getConnection()->getReadPdo()->sqliteCreateFunction('dsc_lower', fn ($s) => mb_strtolower((string) $s), 1);
+                $lower = 'dsc_lower';
+            }
+            $query->whereRaw("{$lower}(body) LIKE ? ESCAPE '!'", [$escaped]);
+        }
+        if (! empty($filters['author_id'])) {
+            $query->where('author_id', (int) $filters['author_id']);
+        }
+        if (! empty($filters['from'])) {
+            $query->where('sent_at', '>=', $filters['from'].' 00:00:00');
+        }
+        if (! empty($filters['to'])) {
+            $query->where('sent_at', '<', \Carbon\CarbonImmutable::parse($filters['to'])->addDay()->startOfDay());
+        }
+        if (isset($filters['has_attachments']) && $filters['has_attachments'] !== '') {
+            $query->where('has_attachments', filter_var($filters['has_attachments'], FILTER_VALIDATE_BOOLEAN));
+        }
+
+        return $query;
+    }
 
     /**
      * Searches strictly within channels where the user is an active member.
@@ -51,31 +81,18 @@ final class SearchService
         }
 
         $keyword = isset($filters['q']) ? trim((string) $filters['q']) : '';
-        $authorId = isset($filters['author_id']) && $filters['author_id'] !== '' ? (int) $filters['author_id'] : null;
-        $from = isset($filters['from']) && $filters['from'] !== '' ? (string) $filters['from'] : null;
-        $to = isset($filters['to']) && $filters['to'] !== '' ? (string) $filters['to'] : null;
-        $hasFile = array_key_exists('has_attachments', $filters) && $filters['has_attachments'] !== null && $filters['has_attachments'] !== '';
-        $hasFileBool = $hasFile ? filter_var($filters['has_attachments'], FILTER_VALIDATE_BOOLEAN) : null;
-
-        $query = Message::query()
+        $query = $this->applyFilters(Message::query(), $filters)
             ->with(['channel', 'attachments'])
             ->whereIn('channel_id', $allowedChannelIds)
             ->where('status', '!=', MessageStatus::Retracted->value)
-            ->when($keyword !== '', function ($q) use ($keyword) {
-                $escaped = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($keyword)).'%';
-                $q->whereRaw("LOWER(body) LIKE ? ESCAPE '!'", [$escaped]);
-            })
-            ->when($authorId !== null, fn ($q) => $q->where('author_id', $authorId))
-            ->when($from !== null, fn ($q) => $q->whereDate('sent_at', '>=', $from))
-            ->when($to !== null, fn ($q) => $q->whereDate('sent_at', '<=', $to))
-            ->when($hasFileBool !== null, fn ($q) => $q->where('has_attachments', $hasFileBool))
             ->orderByDesc('id');
 
         $paginator = $query->simplePaginate(max(1, min(50, $perPage)))->withQueryString();
         $items = $paginator->getCollection();
 
         $activeByChannel = DB::table('dsc_channel_members')
-            ->whereIn('channel_id', $allowedChannelIds)
+            ->whereIn('channel_id', $items->pluck('channel_id')->unique())
+            ->whereIn('user_id', $items->pluck('author_id')->unique())
             ->where('status', 'active')
             ->get(['channel_id', 'user_id'])
             ->groupBy('channel_id')

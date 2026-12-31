@@ -1,4 +1,7 @@
 @if(($scope ?? 'channel') !== 'all' && !$channel->archived_at)
+  @if($hasSearch || !$messages->onFirstPage())
+    <a href="?channel={{ $channel->id }}" class="dsc-return-live">Về tin mới nhất để tiếp tục trò chuyện ↓</a>
+  @else
   <div class="dsc-composer-wrap">
     <div class="dsc-mention-pop" id="dsc-mention-pop" hidden role="listbox" aria-label="Gợi ý đề cập"></div>
     <form class="dsc-composer" id="dsc-composer-form" method="post" enctype="multipart/form-data" action="/modules/discuss/messages">@csrf
@@ -38,9 +41,10 @@
         </div>
         <button class="primary" type="submit">Gửi tin ↗</button>
       </div>
-      <small>Hỗ trợ PDF, TXT, ảnh, CSV, DOCX, XLSX, ZIP · tối đa 5 tệp (10 MB/tệp) · Shift+Enter xuống dòng</small>
+      <small>Hỗ trợ PDF, TXT, ảnh, CSV, DOCX, XLSX, ZIP · tối đa {{ config('discuss.upload.max_files') }} tệp ({{ config('discuss.upload.max_kb') / 1024 }} MB/tệp) · Shift+Enter xuống dòng</small>
     </form>
   </div>
+  @endif
 @elseif($channel->archived_at)
   <div class="dsc-composer-wrap"><p class="hint">Kênh đang lưu trữ. Chỉ chủ kênh có thể mở lại.</p></div>
 @endif

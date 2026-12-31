@@ -37,7 +37,7 @@ final class ChannelAccessService
 
     public function joinedChannelsQuery(int $userId): Builder
     {
-        return Channel::whereHas(
+        return Channel::where('unit_key', $this->unitKeyFor($userId))->whereHas(
             'members',
             fn (Builder $q) => $q->where('user_id', $userId)->where('status', ChannelMemberStatus::Active->value)
         );
@@ -64,6 +64,10 @@ final class ChannelAccessService
 
     public function activeMember(Channel $channel, int $userId, bool $lock = false): ?ChannelMember
     {
+        if (! $this->sameUnit($channel, $userId)) {
+            return null;
+        }
+
         $query = ChannelMember::where('channel_id', $channel->id)
             ->where('user_id', $userId)
             ->where('status', ChannelMemberStatus::Active->value);
@@ -204,8 +208,12 @@ final class ChannelAccessService
         if ($channel->isDirect()) {
             return false;
         }
-        $actorRole = $this->roleOf($channel, $actorId);
-        if ($actorRole === null) {
+        return $this->canRemoveWithRole($channel, $this->roleOf($channel, $actorId), $target);
+    }
+
+    public function canRemoveWithRole(Channel $channel, ?ChannelMemberRole $actorRole, ChannelMember $target): bool
+    {
+        if ($channel->isDirect() || $actorRole === null) {
             return false;
         }
         if ((int) $target->channel_id !== (int) $channel->id) {
@@ -252,72 +260,42 @@ final class ChannelAccessService
         return $this->isActiveMember($channel, $userId);
     }
 
+    // Resolve the viewer once per page. Use the same rules for a single write and a batch read.
+    public function messageAbilities(Channel $channel, Message $message, int $viewerId): array
+    {
+        return $this->abilitiesForRole($channel, $message, $viewerId, $this->roleOf($channel, $viewerId));
+    }
+
+    public function abilitiesForRole(Channel $channel, Message $message, int $viewerId, ?ChannelMemberRole $role): array
+    {
+        $member = $role !== null && (int) $message->channel_id === (int) $channel->id;
+        $author = (int) $message->author_id === $viewerId;
+        $manager = ! $channel->isDirect() && in_array($role, [ChannelMemberRole::Owner, ChannelMemberRole::Moderator], true);
+        $visible = $message->status !== MessageStatus::Retracted;
+        $writable = $member && $visible && $channel->archived_at === null;
+        $minutes = config('discuss.message.edit_window_minutes');
+        $withinWindow = $minutes === null || ! $message->sent_at || ! $message->sent_at->copy()->addMinutes((int) $minutes)->isPast();
+
+        return [
+            'can_edit' => $writable && $author && $withinWindow,
+            'can_retract' => $writable && ($author || ($manager && ! $this->isOwner($channel, (int) $message->author_id))),
+            'can_view_history_diff' => $member && ($manager || ($visible && $author)),
+        ];
+    }
+
     public function canEditMessage(Channel $channel, Message $message, int $userId): bool
     {
-        if ((int) $message->channel_id !== (int) $channel->id) {
-            return false;
-        }
-        if ($channel->archived_at !== null || $message->status === MessageStatus::Retracted) {
-            return false;
-        }
-        if (! $this->isActiveMember($channel, $userId)) {
-            return false;
-        }
-
-        return (int) $message->author_id === $userId;
+        return $this->messageAbilities($channel, $message, $userId)['can_edit'];
     }
 
     public function canRetractMessage(Channel $channel, Message $message, int $userId): bool
     {
-        if ((int) $message->channel_id !== (int) $channel->id) {
-            return false;
-        }
-        if ($channel->archived_at !== null || $message->status === MessageStatus::Retracted) {
-            return false;
-        }
-        $role = $this->roleOf($channel, $userId);
-        if ($role === null) {
-            return false;
-        }
-        if ((int) $message->author_id === $userId) {
-            return true;
-        }
-        if ($channel->isDirect()) {
-            return false;
-        }
-        if ($role === ChannelMemberRole::Owner) {
-            return true;
-        }
-        if ($role === ChannelMemberRole::Moderator) {
-            return ! $this->isOwner($channel, (int) $message->author_id);
-        }
-
-        return false;
+        return $this->messageAbilities($channel, $message, $userId)['can_retract'];
     }
 
     public function canViewHistoryDiff(Channel $channel, Message $message, int $userId): bool
     {
-        if ((int) $message->channel_id !== (int) $channel->id) {
-            return false;
-        }
-        $role = $this->roleOf($channel, $userId);
-        if ($role === null) {
-            return false;
-        }
-        // Retracted message content is strictly restricted to owner/moderator.
-        if ($message->status === MessageStatus::Retracted) {
-            if ($channel->isDirect()) {
-                return false;
-            }
-
-            return $role === ChannelMemberRole::Owner || $role === ChannelMemberRole::Moderator;
-        }
-
-        if ($role === ChannelMemberRole::Owner || $role === ChannelMemberRole::Moderator) {
-            return true;
-        }
-
-        return (int) $message->author_id === $userId;
+        return $this->messageAbilities($channel, $message, $userId)['can_view_history_diff'];
     }
 
     public function canManageAttachment(Channel $channel, MessageAttachment $attachment, int $userId): bool
@@ -325,8 +303,12 @@ final class ChannelAccessService
         if ((int) $attachment->channel_id !== (int) $channel->id) {
             return false;
         }
-        $role = $this->roleOf($channel, $userId);
-        if ($role === null) {
+        return $this->canManageAttachmentWithRole($channel, $attachment, $userId, $this->roleOf($channel, $userId));
+    }
+
+    public function canManageAttachmentWithRole(Channel $channel, MessageAttachment $attachment, int $userId, ?ChannelMemberRole $role): bool
+    {
+        if ($role === null || (int) $attachment->channel_id !== (int) $channel->id) {
             return false;
         }
 

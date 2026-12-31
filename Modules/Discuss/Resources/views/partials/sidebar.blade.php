@@ -1,4 +1,5 @@
 <aside class="dsc-sidebar" id="dsc-sidebar" aria-label="Điều hướng kênh">
+  <button type="button" class="quiet dsc-only-mobile" data-dismiss-pane="dsc-sidebar">Đóng danh sách kênh ×</button>
   <div class="row">
     <input type="search" id="dsc-quick-filter" class="grow" placeholder="Tìm nhanh kênh (Ctrl+K)" aria-label="Tìm nhanh kênh">
     <button type="button" class="primary" id="btn-open-create-channel" title="Tạo kênh mới">＋</button>
@@ -11,7 +12,7 @@
   <a class="dsc-item {{ ($scope ?? 'channel') === 'notifications' ? 'on' : '' }}" href="?scope=notifications">
     <span class="dsc-icon">!</span>
     <span class="dsc-label">Thông báo</span>
-    @if(($unreadTotal ?? 0) > 0)<span class="count" id="sidebar-unread-total">{{ $unreadTotal }}</span>@endif
+    <span class="count" id="sidebar-unread-total" @if(!$unreadTotal) hidden @endif>{{ $unreadTotal }}</span>
   </a>
 
   <div class="dsc-sec-head">
