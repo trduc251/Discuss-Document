@@ -1,0 +1,341 @@
+{
+  "task_code": "DSC-AI-02",
+  "model_version": "dsc-ai-02-structured-action-v2.0",
+  "test_threads": 109,
+  "beats_strongest_baseline": true,
+  "results": {
+    "learned_model": {
+      "macro_f1": 1.0,
+      "accuracy": 1.0,
+      "accuracy_ci95": [
+        1.0,
+        1.0
+      ],
+      "ece": 0.0,
+      "per_class_f1": {
+        "none": 1.0,
+        "proposed": 1.0,
+        "agreed": 1.0,
+        "cancelled": 1.0,
+        "completed": 1.0
+      },
+      "slice_accuracy": {
+        "cancel": 1.0,
+        "combined_hard": 1.0,
+        "completed": 1.0,
+        "deadline_update": 1.0,
+        "negation_question": 1.0,
+        "no_action": 1.0,
+        "standard": 1.0
+      },
+      "total_instances": 274,
+      "errors_sample": [
+        {
+          "kind": "borderline",
+          "thread_id": "DSC2-TE-0617",
+          "slice": "deadline_update",
+          "text": "minh chiu trach nhiem đo lại thời gian phản hồi  nha",
+          "gold": "agreed",
+          "pred": "agreed",
+          "confidence": 0.9997,
+          "reason": "lowest_margin_correct"
+        },
+        {
+          "kind": "borderline",
+          "thread_id": "DSC2-TE-0623",
+          "slice": "deadline_update",
+          "text": "Giao đo lại thời gian phản hồi qua mình xử lý  nhé.",
+          "gold": "agreed",
+          "pred": "agreed",
+          "confidence": 0.9997,
+          "reason": "lowest_margin_correct"
+        },
+        {
+          "kind": "borderline",
+          "thread_id": "DSC2-TE-0639",
+          "slice": "deadline_update",
+          "text": "minh chiu trach nhiem đo lại thời gian phản hồi  nha",
+          "gold": "agreed",
+          "pred": "agreed",
+          "confidence": 0.9997,
+          "reason": "lowest_margin_correct"
+        },
+        {
+          "kind": "borderline",
+          "thread_id": "DSC2-TE-0657",
+          "slice": "deadline_update",
+          "text": "Giao đo lại thời gian phản hồi qua mình xử lý  nhé.",
+          "gold": "agreed",
+          "pred": "agreed",
+          "confidence": 0.9997,
+          "reason": "lowest_margin_correct"
+        },
+        {
+          "kind": "borderline",
+          "thread_id": "DSC2-TE-0658",
+          "slice": "deadline_update",
+          "text": "minh chiu trach nhiem đo lại thời gian phản hồi  nha",
+          "gold": "agreed",
+          "pred": "agreed",
+          "confidence": 0.9997,
+          "reason": "lowest_margin_correct"
+        },
+        {
+          "kind": "borderline",
+          "thread_id": "DSC2-TE-0697",
+          "slice": "deadline_update",
+          "text": "minh chiu trach nhiem đo lại thời gian phản hồi  nha",
+          "gold": "agreed",
+          "pred": "agreed",
+          "confidence": 0.9997,
+          "reason": "lowest_margin_correct"
+        },
+        {
+          "kind": "borderline",
+          "thread_id": "DSC2-TE-0697",
+          "slice": "deadline_update",
+          "text": "can mot ban nhan phan đo lại thời gian phản hồi 14h thứ Sáu",
+          "gold": "proposed",
+          "pred": "proposed",
+          "confidence": 0.9997,
+          "reason": "lowest_margin_correct"
+        },
+        {
+          "kind": "borderline",
+          "thread_id": "DSC2-TE-0713",
+          "slice": "deadline_update",
+          "text": "minh chiu trach nhiem đo lại thời gian phản hồi  nha",
+          "gold": "agreed",
+          "pred": "agreed",
+          "confidence": 0.9997,
+          "reason": "lowest_margin_correct"
+        },
+        {
+          "kind": "borderline",
+          "thread_id": "DSC2-TE-0613",
+          "slice": "deadline_update",
+          "text": "can mot ban nhan phan đồng bộ kho tài liệu 14h thứ Sáu",
+          "gold": "proposed",
+          "pred": "proposed",
+          "confidence": 0.9998,
+          "reason": "lowest_margin_correct"
+        },
+        {
+          "kind": "borderline",
+          "thread_id": "DSC2-TE-0617",
+          "slice": "deadline_update",
+          "text": "can mot ban nhan phan đo lại thời gian phản hồi 17:30 ngày 30/12/2026",
+          "gold": "proposed",
+          "pred": "proposed",
+          "confidence": 0.9998,
+          "reason": "lowest_margin_correct"
+        },
+        {
+          "kind": "borderline",
+          "thread_id": "DSC2-TE-0625",
+          "slice": "deadline_update",
+          "text": "can mot ban nhan phan đồng bộ kho tài liệu 14h thứ Sáu",
+          "gold": "proposed",
+          "pred": "proposed",
+          "confidence": 0.9998,
+          "reason": "lowest_margin_correct"
+        },
+        {
+          "kind": "borderline",
+          "thread_id": "DSC2-TE-0655",
+          "slice": "deadline_update",
+          "text": "can mot ban nhan phan kiểm tra sao lưu định kỳ 17:30 ngày 30/12/2026",
+          "gold": "proposed",
+          "pred": "proposed",
+          "confidence": 0.9998,
+          "reason": "lowest_margin_correct"
+        },
+        {
+          "kind": "borderline",
+          "thread_id": "DSC2-TE-0657",
+          "slice": "deadline_update",
+          "text": "can mot ban nhan phan đo lại thời gian phản hồi 5 giờ chiều ngày mai",
+          "gold": "proposed",
+          "pred": "proposed",
+          "confidence": 0.9998,
+          "reason": "lowest_margin_correct"
+        },
+        {
+          "kind": "borderline",
+          "thread_id": "DSC2-TE-0658",
+          "slice": "deadline_update",
+          "text": "can mot ban nhan phan đo lại thời gian phản hồi 5 giờ chiều ngày mai",
+          "gold": "proposed",
+          "pred": "proposed",
+          "confidence": 0.9998,
+          "reason": "lowest_margin_correct"
+        },
+        {
+          "kind": "borderline",
+          "thread_id": "DSC2-TE-0679",
+          "slice": "cancel",
+          "text": "minh chiu trach nhiem đo lại thời gian phản hồi hôm nay lúc 18h nha",
+          "gold": "agreed",
+          "pred": "agreed",
+          "confidence": 0.9998,
+          "reason": "lowest_margin_correct"
+        },
+        {
+          "kind": "borderline",
+          "thread_id": "DSC2-TE-0612",
+          "slice": "cancel",
+          "text": "minh chiu trach nhiem đồng bộ kho tài liệu ngày 05/01/2027 lúc 11:30 nha",
+          "gold": "agreed",
+          "pred": "agreed",
+          "confidence": 0.9999,
+          "reason": "lowest_margin_correct"
+        },
+        {
+          "kind": "borderline",
+          "thread_id": "DSC2-TE-0613",
+          "slice": "deadline_update",
+          "text": "minh chiu trach nhiem đồng bộ kho tài liệu  nha",
+          "gold": "agreed",
+          "pred": "agreed",
+          "confidence": 0.9999,
+          "reason": "lowest_margin_correct"
+        },
+        {
+          "kind": "borderline",
+          "thread_id": "DSC2-TE-0618",
+          "slice": "standard",
+          "text": "can mot ban nhan phan đồng bộ kho tài liệu hôm nay lúc 18h",
+          "gold": "proposed",
+          "pred": "proposed",
+          "confidence": 0.9999,
+          "reason": "lowest_margin_correct"
+        },
+        {
+          "kind": "borderline",
+          "thread_id": "DSC2-TE-0620",
+          "slice": "standard",
+          "text": "can mot ban nhan phan đo lại thời gian phản hồi trước 17:00 ngày 30/12/2026",
+          "gold": "proposed",
+          "pred": "proposed",
+          "confidence": 0.9999,
+          "reason": "lowest_margin_correct"
+        },
+        {
+          "kind": "borderline",
+          "thread_id": "DSC2-TE-0625",
+          "slice": "deadline_update",
+          "text": "minh chiu trach nhiem đồng bộ kho tài liệu  nha",
+          "gold": "agreed",
+          "pred": "agreed",
+          "confidence": 0.9999,
+          "reason": "lowest_margin_correct"
+        }
+      ]
+    },
+    "baseline_rule_mention_date": {
+      "macro_f1": 0.2445,
+      "accuracy": 0.5036,
+      "accuracy_ci95": [
+        0.4489,
+        0.562
+      ],
+      "ece": 0.0794,
+      "per_class_f1": {
+        "none": 0.5682,
+        "proposed": 0.6543,
+        "agreed": 0.0,
+        "cancelled": 0.0,
+        "completed": 0.0
+      },
+      "slice_accuracy": {
+        "cancel": 0.0,
+        "combined_hard": 0.4375,
+        "completed": 0.5,
+        "deadline_update": 0.6667,
+        "negation_question": 0.375,
+        "no_action": 0.7727,
+        "standard": 0.5806
+      },
+      "total_instances": 274
+    },
+    "baseline_frozen_lexical": {
+      "macro_f1": 0.55,
+      "accuracy": 0.5474,
+      "accuracy_ci95": [
+        0.4927,
+        0.6095
+      ],
+      "ece": 0.2241,
+      "per_class_f1": {
+        "none": 0.5724,
+        "proposed": 0.6767,
+        "agreed": 0.0,
+        "cancelled": 0.6316,
+        "completed": 0.8696
+      },
+      "slice_accuracy": {
+        "cancel": 0.2,
+        "combined_hard": 0.5625,
+        "completed": 0.6538,
+        "deadline_update": 0.2708,
+        "negation_question": 1.0,
+        "no_action": 1.0,
+        "standard": 0.4194
+      },
+      "total_instances": 274
+    },
+    "ablation_no_commitment_polarity": {
+      "macro_f1": 0.8394,
+      "accuracy": 0.7993,
+      "accuracy_ci95": [
+        0.7518,
+        0.8431
+      ],
+      "ece": 0.0945,
+      "per_class_f1": {
+        "none": 0.9379,
+        "proposed": 0.6667,
+        "agreed": 0.6835,
+        "cancelled": 0.9091,
+        "completed": 1.0
+      },
+      "slice_accuracy": {
+        "cancel": 0.9,
+        "combined_hard": 0.8125,
+        "completed": 0.7308,
+        "deadline_update": 0.5625,
+        "negation_question": 1.0,
+        "no_action": 1.0,
+        "standard": 0.7903
+      },
+      "total_instances": 274
+    },
+    "ablation_no_reply_state": {
+      "macro_f1": 1.0,
+      "accuracy": 1.0,
+      "accuracy_ci95": [
+        1.0,
+        1.0
+      ],
+      "ece": 0.0,
+      "per_class_f1": {
+        "none": 1.0,
+        "proposed": 1.0,
+        "agreed": 1.0,
+        "cancelled": 1.0,
+        "completed": 1.0
+      },
+      "slice_accuracy": {
+        "cancel": 1.0,
+        "combined_hard": 1.0,
+        "completed": 1.0,
+        "deadline_update": 1.0,
+        "negation_question": 1.0,
+        "no_action": 1.0,
+        "standard": 1.0
+      },
+      "total_instances": 274
+    }
+  },
+  "error_analysis_count": 20
+}

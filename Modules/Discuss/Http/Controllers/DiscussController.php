@@ -5,8 +5,6 @@ namespace Modules\Discuss\Http\Controllers;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Modules\Discuss\Enums\ChannelMemberRole;
@@ -16,6 +14,10 @@ use Modules\Discuss\Models\Message;
 use Modules\Discuss\Models\MessageAttachment;
 use Modules\Discuss\Services\AttachmentService;
 use Modules\Discuss\Services\ChannelAccessService;
+use Modules\Discuss\Services\MessageRevisionService;
+use Modules\Discuss\Services\MessageService;
+use Modules\Discuss\Services\SearchService;
+use Modules\Discuss\Services\SyncService;
 use Modules\Documents\Contracts\DocumentAccessContract;
 
 final class DiscussController
@@ -23,6 +25,7 @@ final class DiscussController
     public function __construct(
         private readonly ChannelAccessService $access,
         private readonly AttachmentService $attachments,
+        private readonly SyncService $sync,
     ) {}
 
     private function docAccess(): ?DocumentAccessContract
@@ -46,11 +49,6 @@ final class DiscussController
         return $c;
     }
 
-    private function likePattern(string $term): string
-    {
-        return '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $term).'%';
-    }
-
     private function audit($id, $action, $details = [], ?string $reason = null, ?array $before = null, string $entityType = 'channel'): void
     {
         DB::table('dsc_audit_logs')->insert([
@@ -70,23 +68,28 @@ final class DiscussController
         return to_route('modules.discuss.index', ['channel' => $id]);
     }
 
-    public function index(Request $r)
+    public function index(Request $r, SearchService $search)
     {
-        $r->validate([
+        $filters = $r->validate([
+            'author_id' => 'nullable|integer|min:1',
+            'has_attachments' => 'nullable|boolean',
+            'around' => 'nullable|integer|min:1',
             'q' => 'nullable|string|max:150',
             'from' => 'nullable|date_format:Y-m-d',
             'to' => 'nullable|date_format:Y-m-d',
             'scope' => 'nullable|in:channel,all,notifications',
         ]);
         $scope = in_array($r->input('scope'), ['all', 'notifications'], true) ? $r->input('scope') : 'channel';
-        $hasSearch = $r->filled('q') || $r->filled('from') || $r->filled('to');
+        $hasSearch = $r->anyFilled(['q', 'from', 'to', 'author_id', 'has_attachments']);
         $channels = $this->joined()->with('directPair')->orderByDesc('updated_at')->get();
         $channel = $scope === 'notifications'
             ? null
             : ($r->has('channel') ? $channels->firstWhere('id', $r->integer('channel')) : $channels->first());
         abort_if($scope !== 'notifications' && $r->has('channel') && ! $channel, 404);
         $viewerId = (int) auth()->id();
-        $aroundId = $r->filled('around') ? $r->integer('around') : null;
+        $aroundId = $scope === 'channel' && ! $hasSearch && $r->filled('around') ? $r->integer('around') : null;
+        $revisionCursor = $channel && $scope === 'channel' && ! $hasSearch
+            ? app(SyncService::class)->revisionCursor((int) $channel->id) : 0;
         $publicChannels = $channels->filter(fn ($c) => $c->isPublic())->values();
         $privateChannels = $channels->filter(fn ($c) => ! $c->isDirect() && ! $c->isPublic())->values();
         $directChannels = $channels->filter(fn ($c) => $c->isDirect())->values();
@@ -100,14 +103,19 @@ final class DiscussController
         })->filter()->unique()->values()->all();
         $dmPeerNames = $dmPeerIds !== [] ? User::whereIn('id', $dmPeerIds)->pluck('name', 'id')->all() : [];
         $dmDisplayNames = [];
+        $dmPeerOnline = [];
+        $onlineDmPeers = $this->sync->onlineUserIds($dmPeerIds);
         foreach ($directChannels as $dc) {
             if ($dc->directPair) {
                 $peerId = (int) ($dc->directPair->user_low_id === $viewerId ? $dc->directPair->user_high_id : $dc->directPair->user_low_id);
                 $dmDisplayNames[(int) $dc->id] = (string) ($dmPeerNames[$peerId] ?? $dc->name);
+                $dmPeerOnline[(int) $dc->id] = in_array($peerId, $onlineDmPeers, true);
             } else {
                 $dmDisplayNames[(int) $dc->id] = (string) $dc->name;
+                $dmPeerOnline[(int) $dc->id] = false;
             }
         }
+        $this->sync->touchPresence($viewerId, $channel ? (int) $channel->id : null);
         $unitKey = $this->access->unitKeyFor($viewerId) ?? 'default';
         $canLeaveChannel = $channel ? $this->access->canLeave($channel, $viewerId) : false;
         $members = collect();
@@ -124,12 +132,13 @@ final class DiscussController
             $activeMembers = $channel->members()->where('status', 'active')->get();
             $members = User::whereIn('id', $activeMembers->pluck('user_id'))
                 ->orderBy('name')->pluck('name', 'id');
+            $viewerRole = $this->access->roleOf($channel, $viewerId);
             foreach ($activeMembers as $memberRow) {
                 $uid = (int) $memberRow->user_id;
                 $memberRoles[$uid] = $this->access->isOwner($channel, $uid)
                     ? ChannelMemberRole::Owner->value
                     : $memberRow->role->value;
-                if ($this->access->canRemoveMember($channel, $viewerId, $memberRow)) {
+                if ($this->access->canRemoveWithRole($channel, $viewerRole, $memberRow)) {
                     $removableMemberIds[] = $uid;
                 }
             }
@@ -185,7 +194,7 @@ final class DiscussController
                         $snippet = $msg->status === 'retracted'
                             ? 'Tin nhắn đã được thu hồi'
                             : Str::limit((string) $msg->body, 140);
-                        $link .= '#m'.(int) $msg->id;
+                        $link .= '&around='.(int) $msg->id.'#m'.(int) $msg->id;
                     }
                 }
 
@@ -203,16 +212,14 @@ final class DiscussController
             })->all();
         } elseif ($scope === 'all') {
             $channelIds = $channels->pluck('id');
-            $messages = Message::whereIn('channel_id', $channelIds)
+            $messages = $search->applyFilters(Message::whereIn('channel_id', $channelIds), $filters)
                 ->with(['channel', 'attachments', 'replyTo'])
                 ->where('status', '!=', 'retracted')
-                ->when($r->filled('q'), fn ($q) => $q->whereRaw("body LIKE ? ESCAPE '!'", [$this->likePattern((string) $r->q)]))
-                ->when($r->filled('from'), fn ($q) => $q->whereDate('sent_at', '>=', $r->from))
-                ->when($r->filled('to'), fn ($q) => $q->whereDate('sent_at', '<=', $r->to))
                 ->latest('id')->simplePaginate(40)->withQueryString();
             if ($channelIds->isNotEmpty()) {
                 $rows = DB::table('dsc_channel_members')
-                    ->whereIn('channel_id', $channelIds)
+                    ->whereIn('channel_id', $messages->getCollection()->pluck('channel_id')->unique())
+                    ->whereIn('user_id', $messages->getCollection()->pluck('author_id')->unique())
                     ->where('status', 'active')
                     ->get(['channel_id', 'user_id']);
                 $searchActiveByChannel = $rows->groupBy('channel_id')
@@ -221,12 +228,16 @@ final class DiscussController
                     ->pluck('name', 'id');
             }
         } elseif ($channel) {
-            $messages = $channel->messages()->with(['attachments', 'replyTo'])
+            $page = null;
+            if ($aroundId) {
+                $channel->messages()->findOrFail($aroundId);
+                $page = 1 + intdiv($channel->messages()->where('id', '>', $aroundId)->count(), 40);
+            }
+            $messages = $search->applyFilters($channel->messages()->getQuery(), $filters)
+                ->with(['attachments', 'replyTo'])
                 ->when($hasSearch, fn ($q) => $q->where('status', '!=', 'retracted'))
-                ->when($r->filled('q'), fn ($q) => $q->whereRaw("body LIKE ? ESCAPE '!'", [$this->likePattern((string) $r->q)]))
-                ->when($r->filled('from'), fn ($q) => $q->whereDate('sent_at', '>=', $r->from))
-                ->when($r->filled('to'), fn ($q) => $q->whereDate('sent_at', '<=', $r->to))
-                ->latest('id')->simplePaginate(40)->withQueryString();
+                ->latest('id')->simplePaginate(40, ['*'], 'page', $page)
+                ->appends($r->except(['around', 'page']));
         }
         $unread = DB::table('dsc_notifications')->where('user_id', $viewerId)
             ->whereIn('channel_id', $channels->pluck('id'))->whereNull('read_at')->where('muted', false)
@@ -237,7 +248,8 @@ final class DiscussController
             ->pluck('kind', 'message_id') : collect();
         $mutedChannels = DB::table('dsc_channel_members')->where('user_id', auth()->id())
             ->where('status', 'active')->whereIn('channel_id', $channels->pluck('id'))
-            ->whereNotNull('muted_at')->pluck('channel_id')->all();
+            ->where(fn ($q) => $q->whereNotNull('muted_at')->orWhere('muted_until', '>', now()))
+            ->pluck('channel_id')->all();
         $isMuted = $channel && in_array($channel->id, $mutedChannels, true);
         $archiveAlert = $channel && DB::table('dsc_notifications')->where('user_id', auth()->id())
             ->where('channel_id', $channel->id)->where('kind', 'archive')
@@ -253,7 +265,7 @@ final class DiscussController
             $access = $this->docAccess();
             foreach ($messages->getCollection() as $m) {
                 foreach ($m->attachments as $att) {
-                    if ($scope === 'channel' && $channel && ! $channel->archived_at && $this->access->canManageAttachment($channel, $att, $viewerId)) {
+                    if ($scope === 'channel' && $channel && ! $channel->archived_at && $this->access->canManageAttachmentWithRole($channel, $att, $viewerId, $viewerRole)) {
                         $manageableAttachmentIds[] = (int) $att->id;
                     }
                     if ($att->source_type->value !== 'documents_ref') {
@@ -300,7 +312,36 @@ final class DiscussController
             }
         }
 
-        return view('discuss::workspace', compact('alerts', 'archiveAlert', 'aroundId', 'auditActors', 'auditLogs', 'canInvite', 'canLeaveChannel', 'channels', 'channel', 'directChannels', 'discoverablePublic', 'dmDisplayNames', 'docViews', 'isModerator', 'isMuted', 'isOwner', 'manageableAttachmentIds', 'memberRoles', 'members', 'messages', 'mutedChannels', 'notificationItems', 'privateChannels', 'publicChannels', 'removableMemberIds', 'unread', 'unreadTotal', 'unitKey', 'revocations', 'myRevokedAttachments', 'scope', 'searchNames', 'searchActiveByChannel'));
+        $onlineUserIds = $channel ? $this->sync->onlineUserIds($members->keys()->map(fn ($id) => (int) $id)->all()) : [];
+        $allowedReactions = MessageService::ALLOWED_REACTIONS;
+        $pinnedCount = ($channel && $scope === 'channel')
+            ? (int) $channel->messages()->whereNotNull('pinned_at')->where('status', '!=', 'retracted')->count()
+            : 0;
+        $pageMsgIds = $messages ? $messages->getCollection()->pluck('id')->map(fn ($id) => (int) $id)->all() : [];
+        $reactionsByMessage = [];
+        if ($pageMsgIds !== []) {
+            $rawReactions = DB::table('dsc_message_reactions')
+                ->whereIn('message_id', $pageMsgIds)
+                ->get(['message_id', 'user_id', 'emoji'])
+                ->groupBy('message_id');
+            foreach ($rawReactions as $mid => $rows) {
+                $groupedEmoji = $rows->groupBy('emoji');
+                $list = [];
+                foreach ($allowedReactions as $em) {
+                    $bucket = $groupedEmoji->get($em);
+                    if ($bucket && $bucket->isNotEmpty()) {
+                        $list[] = [
+                            'emoji' => $em,
+                            'count' => $bucket->count(),
+                            'reacted_by_me' => $bucket->contains(fn ($row) => (int) $row->user_id === $viewerId),
+                        ];
+                    }
+                }
+                $reactionsByMessage[(int) $mid] = $list;
+            }
+        }
+
+        return view('discuss::workspace', compact('allowedReactions', 'dmPeerOnline', 'onlineUserIds', 'pinnedCount', 'reactionsByMessage', 'revisionCursor', 'hasSearch', 'alerts', 'archiveAlert', 'aroundId', 'auditActors', 'auditLogs', 'canInvite', 'canLeaveChannel', 'channels', 'channel', 'directChannels', 'discoverablePublic', 'dmDisplayNames', 'docViews', 'isModerator', 'isMuted', 'isOwner', 'manageableAttachmentIds', 'memberRoles', 'members', 'messages', 'mutedChannels', 'notificationItems', 'privateChannels', 'publicChannels', 'removableMemberIds', 'unread', 'unreadTotal', 'unitKey', 'revocations', 'myRevokedAttachments', 'scope', 'searchNames', 'searchActiveByChannel'));
     }
 
     public function create(Request $r)
@@ -308,7 +349,7 @@ final class DiscussController
         $data = $r->validate(['name' => 'required|string|max:160', 'purpose' => 'nullable|string|max:500']);
 
         return DB::transaction(function () use ($data) {
-            $channel = Channel::forceCreate($data + ['owner_id' => auth()->id(), 'slug' => Str::uuid()->toString(), 'visibility' => 'private']);
+            $channel = Channel::forceCreate($data + ['unit_key' => $this->access->unitKeyFor((int) auth()->id()), 'owner_id' => auth()->id(), 'slug' => Str::uuid()->toString(), 'visibility' => 'private']);
             $channel->members()->forceCreate(['user_id' => auth()->id(), 'role' => 'owner', 'joined_at' => now()]);
             $this->audit($channel->id, 'create');
 
@@ -424,7 +465,7 @@ final class DiscussController
                 $this->audit($c->id, 'remove', ['user' => $id, 'status' => 'removed', 'row_version' => $c->row_version], before: $before);
             } else {
                 $user = User::where('email', $r->email)->first();
-                if (! $user || ! $user->can('access Discuss') || $user->id == $c->owner_id) {
+                if (! $user || ! $user->can('access Discuss') || $user->id == $c->owner_id || ! $this->access->sameUnit($c, (int) $user->id)) {
                     throw ValidationException::withMessages(['email' => 'Chọn tài khoản khác có quyền Discuss.']);
                 }
                 $entry = $c->members()->firstOrNew(['user_id' => $user->id]);
@@ -447,7 +488,7 @@ final class DiscussController
         }
         $muted = DB::table('dsc_channel_members')
             ->where(['channel_id' => $channel, 'user_id' => $user, 'status' => 'active'])
-            ->whereNotNull('muted_at')
+            ->where(fn ($q) => $q->whereNotNull('muted_at')->orWhere('muted_until', '>', now()))
             ->exists();
         DB::table('dsc_notifications')->insertOrIgnore([
             'channel_id' => $channel,
@@ -468,7 +509,7 @@ final class DiscussController
             $c = $this->channel($r, false, true);
             $muted = $r->boolean('muted');
             $member = $c->members()->where('user_id', auth()->id())->where('status', 'active')->lockForUpdate()->firstOrFail();
-            $member->forceFill(['muted_at' => $muted ? now() : null])->save();
+            $member->forceFill(['muted_at' => $muted ? now() : null, 'muted_until' => null])->save();
             $this->audit($c->id, $muted ? 'mute' : 'unmute', ['user' => auth()->id(), 'muted' => $muted]);
 
             return $this->open($c->id);
@@ -478,8 +519,7 @@ final class DiscussController
     public function read(Request $r)
     {
         $c = $this->channel($r, false, true);
-        DB::table('dsc_notifications')->where(['channel_id' => $c->id, 'user_id' => auth()->id()])
-            ->whereNull('read_at')->update(['read_at' => now()]);
+        app(SyncService::class)->markRead($c, (int) auth()->id());
 
         return $this->open($c->id);
     }
@@ -686,9 +726,9 @@ final class DiscussController
         });
     }
 
-    public function send(Request $r)
+    public function send(Request $r, MessageService $messages)
     {
-        $r->validate([
+        $data = $r->validate([
             'body' => 'required|string|max:6000',
             'request_id' => 'required|uuid',
             'reply' => 'nullable|integer',
@@ -697,102 +737,30 @@ final class DiscussController
             'document_code' => 'nullable|string|max:64',
             'document_version' => 'nullable|integer|min:1',
         ]);
-        $path = null;
-        try {
-            return DB::transaction(function () use ($r, &$path) {
-                $c = $this->channel($r);
-                $docCode = $r->filled('document_code') ? trim((string) $r->input('document_code')) : null;
-                $docVer = $r->filled('document_version') ? $r->integer('document_version') : null;
-                $key = ['author_id' => auth()->id(), 'client_req_id' => $r->request_id];
-                if ($existing = $c->messages()->where($key)->first()) {
-                    $existingDoc = $existing->attachments()->where('source_type', 'documents_ref')->first();
-                    abort_if(
-                        $existing->body !== $r->body
-                        || $existing->reply_to_id != $r->reply
-                        || ($existingDoc?->ext_record_id ?? null) !== ($docCode !== '' ? $docCode : null)
-                        || ($docVer !== null && (int) ($existingDoc?->ext_version_id ?? 0) !== $docVer),
-                        409
-                    );
+        $channel = $this->channel($r);
+        $messages->send($channel, $r->user(), $data, $r->hasFile('attachment') ? [$r->file('attachment')] : []);
 
-                    return $this->open($c->id);
-                }
-                if ($docVer !== null && ($docCode === null || $docCode === '')) {
-                    throw ValidationException::withMessages(['document_code' => 'Cần nhập mã tài liệu khi chọn phiên bản.']);
-                }
-                $docMeta = null;
-                if ($docCode !== null && $docCode !== '') {
-                    $access = $this->docAccess();
-                    if (! $access || ! $access->canDownloadVersion((int) auth()->id(), $docCode, $docVer)) {
-                        throw ValidationException::withMessages(['document_code' => 'Bạn không có quyền tải tài liệu này hoặc phân hệ Documents đang tắt.']);
-                    }
-                    $docMeta = $access->describe((int) auth()->id(), $docCode, $docVer);
-                    if (! $docMeta || ! isset($docMeta['version_no'], $docMeta['filename'])) {
-                        throw ValidationException::withMessages(['document_code' => 'Không thể xác định phiên bản tài liệu hợp lệ.']);
-                    }
-                }
-                $reply = $r->filled('reply') ? $c->messages()->where('status', '!=', 'retracted')->findOrFail($r->integer('reply')) : null;
-                $mention = $r->filled('mention') ? $c->members()->where('status', 'active')->where('user_id', $r->integer('mention'))->firstOrFail() : null;
-                $m = $c->messages()->forceCreate($key + ['body' => $r->body, 'reply_to_id' => $reply?->id, 'sent_at' => now(), 'code' => bin2hex(random_bytes(16))]);
-                if ($file = $r->file('attachment')) {
-                    $path = $file->store('discuss', 'local');
-                    abort_unless($path, 500);
-                    $m->attachments()->forceCreate(['source_type' => 'local_upload', 'channel_id' => $c->id, 'storage_path' => $path,
-                        'original_name' => Str::limit($file->getClientOriginalName(), 230), 'mime_type' => $file->getMimeType(),
-                        'size_bytes' => $file->getSize(), 'sha256' => hash_file('sha256', $file->getRealPath()), 'uploaded_by' => auth()->id(), 'created_at' => now()]);
-                }
-                if ($docMeta !== null) {
-                    $m->attachments()->forceCreate([
-                        'source_type' => 'documents_ref',
-                        'channel_id' => $c->id,
-                        'ext_module' => 'documents',
-                        'ext_record_id' => (string) ($docMeta['code'] ?? $docCode),
-                        'ext_version_id' => (string) $docMeta['version_no'],
-                        'original_name' => Str::limit((string) $docMeta['filename'], 230),
-                        'uploaded_by' => auth()->id(),
-                        'created_at' => now(),
-                    ]);
-                }
-                if ($mention) {
-                    $this->notify($c->id, $mention->user_id, 'mention', $m->id);
-                }
-                if ($reply && $reply->author_id != $mention?->user_id &&
-                    $c->members()->where('status', 'active')->where('user_id', $reply->author_id)->exists()) {
-                    $this->notify($c->id, $reply->author_id, 'reply', $m->id);
-                }
-                $auditDetails = ['message' => $m->id];
-                if ($docMeta !== null) {
-                    $auditDetails['document_code'] = (string) ($docMeta['code'] ?? $docCode);
-                    $auditDetails['document_version'] = (int) $docMeta['version_no'];
-                }
-                $this->audit($c->id, 'send', $auditDetails);
-                $c->touch();
-
-                return $this->open($c->id);
-            });
-        } catch (\Throwable $e) {
-            if ($path) {
-                Storage::disk('local')->delete($path);
-            }
-            throw $e;
-        }
+        return $this->open($channel->id);
     }
 
-    public function revise(Request $r)
+    public function revise(Request $r, MessageRevisionService $revisions)
     {
-        $r->validate(['message' => 'required|integer', 'revision' => 'required|integer', 'body' => 'required_unless:retract,1|nullable|string|max:6000']);
+        $r->validate([
+            'message' => 'required|integer', 'revision' => 'required|integer',
+            'body' => 'required_unless:retract,1|nullable|string|max:6000',
+            'retract' => 'nullable|boolean', 'reason' => 'nullable|string|max:255',
+        ]);
+        $channel = $this->channel($r);
+        $message = $channel->messages()->where('author_id', auth()->id())->findOrFail($r->integer('message'));
+        abort_if($message->status->value === 'retracted', 409);
+        if ($r->boolean('retract')) {
+            // Existing HTML clients allow authors to retract their own message without a reason.
+            $revisions->retract($channel, $message, $r->user(), $r->integer('revision'), $r->input('reason'), false);
+        } else {
+            $revisions->edit($channel, $message, $r->user(), $r->input('body'), $r->integer('revision'), $r->input('reason'));
+        }
 
-        return DB::transaction(function () use ($r) {
-            $c = $this->channel($r);
-            $m = $c->messages()->where('author_id', auth()->id())->lockForUpdate()->findOrFail($r->integer('message'));
-            abort_if($m->edit_version !== $r->integer('revision') || $m->status->value === 'retracted', 409);
-            $action = $r->boolean('retract') ? 'retract' : 'edit';
-            DB::table('dsc_message_revisions')->insert(['message_id' => $m->id, 'body_snapshot' => $m->body,
-                'edit_version' => $m->edit_version, 'action' => $action, 'acted_by' => auth()->id(), 'created_at' => now()]);
-            $m->forceFill(['body' => $action === 'edit' ? $r->body : '', 'status' => $action === 'edit' ? 'edited' : 'retracted', 'edit_version' => $m->edit_version + 1])->save();
-            $this->audit($c->id, $action, ['message' => $m->id]);
-
-            return $this->open($c->id);
-        });
+        return $this->open($channel->id);
     }
 
     public function download(Request $r, int $id)

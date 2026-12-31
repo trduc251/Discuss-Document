@@ -287,7 +287,7 @@ final class MembershipService
                 ->where('status', ChannelMemberStatus::Active->value)
                 ->lockForUpdate()
                 ->first();
-            if (! $newOwnerMember) {
+            if (! $this->access->sameUnit($locked, $newOwnerId) || ! $newOwnerMember) {
                 throw ValidationException::withMessages(['user_id' => 'Người nhận quyền sở hữu phải là thành viên đang hoạt động của kênh.']);
             }
 

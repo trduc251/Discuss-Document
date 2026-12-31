@@ -34,6 +34,7 @@ class ChannelMember extends Model
             'muted_at' => 'datetime',
             'muted_until' => 'datetime',
             'last_read_message_id' => 'integer',
+            'last_seen_at' => 'datetime',
         ];
     }
 

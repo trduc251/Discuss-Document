@@ -2,7 +2,7 @@
   <div class="spread" style="margin-bottom:8px">
     <small>{{ ($scope ?? 'channel') === 'all' ? 'Kết quả tìm trên tất cả kênh đang tham gia' : ($messages->onFirstPage() ? 'Tin nhắn gần nhất' : 'Lịch sử kênh') }}</small>
     <div class="row">
-      @if(($scope ?? 'channel') === 'channel' && $messages->hasMorePages())
+      @if($scope === 'channel' && !$hasSearch && $messages->hasMorePages())
         <button type="button" class="quiet" id="btn-load-older">↑ Tải thêm lịch sử</button>
         <a href="{{ $messages->nextPageUrl() }}">← Cũ hơn</a>
       @elseif($messages->hasMorePages())
@@ -40,6 +40,9 @@
             @if($m->author_id == auth()->id())
               <span class="tag">Bạn</span>
             @endif
+            @if(!$isAllScope && $m->pinned_at && $m->status->value !== 'retracted')
+              <span class="tag dsc-pin-badge">📌 Đã ghim</span>
+            @endif
           </div>
 
           @if($m->status->value === 'retracted')
@@ -50,8 +53,11 @@
               </div>
             @endif
           @else
-            @if($m->replyTo)
-              <blockquote>↳ {{ Str::limit($m->replyTo->body ?: 'Tin đã thu hồi', 160) }}</blockquote>
+            @if($m->forwarded_from_message_id)
+              <div class="hint dsc-forward-badge">↷ Chuyển tiếp từ {{ $m->forwarded_from_author_name ?: 'Thành viên' }}</div>
+            @endif
+            @if($m->replyTo && $m->replyTo->channel_id == $m->channel_id)
+              <blockquote data-parent-id="{{ $m->replyTo->id }}">↳ {{ $m->replyTo->status->value === 'retracted' ? 'Tin đã thu hồi' : Str::limit($m->replyTo->body, 160) }}</blockquote>
             @endif
             <p class="text">{{ $m->body }}</p>
 
@@ -121,13 +127,32 @@
             @endforeach
 
             @if(!$isAllScope && !$channel->archived_at)
+              @php($msgReacts = $reactionsByMessage[$m->id] ?? [])
+              @if(count($msgReacts) > 0)
+                <div class="dsc-reactions" data-reactions-for="{{ $m->id }}">
+                  @foreach($msgReacts as $rx)
+                    <button type="button" class="dsc-react-chip {{ $rx['reacted_by_me'] ? 'mine' : '' }}"
+                            data-react-msg="{{ $m->id }}" data-react-emoji="{{ $rx['emoji'] }}"
+                            aria-pressed="{{ $rx['reacted_by_me'] ? 'true' : 'false' }}">
+                      <span>{{ $rx['emoji'] }}</span><span class="dsc-react-count">{{ $rx['count'] }}</span>
+                    </button>
+                  @endforeach
+                </div>
+              @endif
               <div class="dsc-msg-actions">
+                <button class="quiet" type="button" data-open-react="{{ $m->id }}" title="Thả cảm xúc">☺+</button>
+                @if($isOwner || $isModerator || $channel->isDirect())
+                  <button class="quiet" type="button" data-toggle-pin="{{ $m->id }}">{{ $m->pinned_at ? 'Bỏ ghim' : 'Ghim' }}</button>
+                @endif
                 <button class="quiet" type="button" data-reply="{{ $m->id }}" data-name="{{ $who }}">Trả lời</button>
+                <button class="quiet" type="button" data-forward-msg="{{ $m->id }}">Chuyển tiếp</button>
                 <button class="quiet" type="button" data-open-thread="{{ $m->id }}">
-                  {{ ($m->reply_count ?? 0) > 0 ? 'Thread ('.$m->reply_count.')' : 'Thread' }}
+                  {{ ($m->reply_count ?? 0) > 0 ? 'Luồng ('.$m->reply_count.')' : 'Mở luồng' }}
                 </button>
                 @if($m->author_id == auth()->id())
-                  <details style="display:inline-block">
+                  <button type="button" class="quiet" data-edit-own="{{ $m->id }}" hidden>Sửa</button>
+                  <button type="button" class="quiet danger" data-open-retract="{{ $m->id }}" data-edit-version="{{ $m->edit_version }}" hidden>Thu hồi</button>
+                  <details style="display:inline-block" data-fallback-edit>
                     <summary style="display:inline;font-size:12.5px;padding:4px 6px">Chỉnh sửa</summary>
                     <form method="post" action="/modules/discuss/revise" class="stack">@csrf
                       <input type="hidden" name="channel" value="{{ $channel->id }}">
@@ -140,7 +165,7 @@
                       </div>
                     </form>
                   </details>
-                @elseif(!empty($isOwner) || !empty($isModerator))
+                @elseif($isOwner || ($isModerator && $m->author_id != $channel->owner_id))
                   <button class="quiet danger" type="button" data-open-retract="{{ $m->id }}" data-edit-version="{{ $m->edit_version }}">Thu hồi</button>
                 @endif
                 @if($m->edit_version > 1)
@@ -160,5 +185,6 @@
     @endforelse
   </div>
 </div>
+<button type="button" class="dsc-jump" id="dsc-jump" hidden>↓ Tin mới</button>
 <div class="dsc-typing" id="dsc-typing" aria-live="polite"></div>
 <div class="dsc-outbox" id="dsc-outbox" aria-live="polite"></div>

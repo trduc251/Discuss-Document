@@ -1,0 +1,280 @@
+{
+  "task": "DOC-AI-02",
+  "model_version": "doc-ai-02-schema-perceptron-v1.0",
+  "checkpoint_sha256": "84481c72b1351311c8ec75091afb9516f330c9160e2e9cf670936fbeea33e5c4",
+  "test_count": 180,
+  "unseen_variant_count": 120,
+  "learned_model": {
+    "field_precision": 1.0,
+    "field_recall": 0.9916,
+    "field_f1": 0.9958,
+    "unseen_variant_f1": 0.9936,
+    "absent_accuracy": 1.0,
+    "doc_exact_match": 0.9556,
+    "doc_exact_match_ci_95": {
+      "mean": 0.9556,
+      "lower": 0.9167,
+      "upper": 0.9778
+    }
+  },
+  "baselines": {
+    "regex_template": {
+      "field_precision": 1.0,
+      "field_recall": 0.0515,
+      "field_f1": 0.098,
+      "unseen_variant_f1": 0.0,
+      "absent_accuracy": 1.0,
+      "doc_exact_match": 0.0,
+      "doc_exact_match_ci_95": {
+        "mean": 0.0,
+        "lower": 0.0,
+        "upper": 0.0
+      }
+    },
+    "frozen_lexical": {
+      "field_precision": 0.8388,
+      "field_recall": 0.6183,
+      "field_f1": 0.7119,
+      "unseen_variant_f1": 0.6461,
+      "absent_accuracy": 0.9583,
+      "doc_exact_match": 0.3667,
+      "doc_exact_match_ci_95": {
+        "mean": 0.3667,
+        "lower": 0.3,
+        "upper": 0.4389
+      }
+    }
+  },
+  "ablations": {
+    "no_schema_conditioning": {
+      "field_precision": 1.0,
+      "field_recall": 0.979,
+      "field_f1": 0.9894,
+      "unseen_variant_f1": 0.9871,
+      "absent_accuracy": 1.0,
+      "doc_exact_match": 0.8889,
+      "doc_exact_match_ci_95": {
+        "mean": 0.8889,
+        "lower": 0.8389,
+        "upper": 0.9333
+      }
+    },
+    "no_layout_position": {
+      "field_precision": 1.0,
+      "field_recall": 0.979,
+      "field_f1": 0.9894,
+      "unseen_variant_f1": 0.9871,
+      "absent_accuracy": 1.0,
+      "doc_exact_match": 0.8889,
+      "doc_exact_match_ci_95": {
+        "mean": 0.8889,
+        "lower": 0.8389,
+        "upper": 0.9333
+      }
+    }
+  },
+  "beats_strongest_baseline": true,
+  "error_analysis_count": 20,
+  "error_analysis": [
+    {
+      "id": "doc2_00552",
+      "field": "vendor_name",
+      "schema": "invoice",
+      "variant": "v19",
+      "hard_case": "broken_formula",
+      "expected": "Công ty Đại Nam",
+      "predicted": null,
+      "note": "Missed required/present field"
+    },
+    {
+      "id": "doc2_00555",
+      "field": "vendor_name",
+      "schema": "invoice",
+      "variant": "v19",
+      "hard_case": "repeating_table",
+      "expected": "Công ty Hoàng Long",
+      "predicted": null,
+      "note": "Missed required/present field"
+    },
+    {
+      "id": "doc2_00558",
+      "field": "vendor_name",
+      "schema": "invoice",
+      "variant": "v19",
+      "hard_case": "ambiguous_date",
+      "expected": "Công ty Tân Phát",
+      "predicted": null,
+      "note": "Missed required/present field"
+    },
+    {
+      "id": "doc2_00561",
+      "field": "vendor_name",
+      "schema": "invoice",
+      "variant": "v19",
+      "hard_case": "broken_formula",
+      "expected": "Công ty Tân Phát",
+      "predicted": null,
+      "note": "Missed required/present field"
+    },
+    {
+      "id": "doc2_00564",
+      "field": "vendor_name",
+      "schema": "invoice",
+      "variant": "v19",
+      "hard_case": "missing_field",
+      "expected": "Công ty Alpha Tech",
+      "predicted": null,
+      "note": "Missed required/present field"
+    },
+    {
+      "id": "doc2_00567",
+      "field": "vendor_name",
+      "schema": "invoice",
+      "variant": "v19",
+      "hard_case": "clean",
+      "expected": "Công ty Đại Nam",
+      "predicted": null,
+      "note": "Missed required/present field"
+    },
+    {
+      "id": "doc2_00570",
+      "field": "vendor_name",
+      "schema": "invoice",
+      "variant": "v19",
+      "hard_case": "broken_formula",
+      "expected": "Công ty An Phú",
+      "predicted": null,
+      "note": "Missed required/present field"
+    },
+    {
+      "id": "doc2_00573",
+      "field": "vendor_name",
+      "schema": "invoice",
+      "variant": "v19",
+      "hard_case": "multi_signatory",
+      "expected": "Công ty Sao Việt",
+      "predicted": null,
+      "note": "Missed required/present field"
+    },
+    {
+      "id": "doc2_00418",
+      "field": "review_check",
+      "schema": "contract",
+      "variant": "v14",
+      "hard_case": "repeating_table",
+      "expected": "verified",
+      "predicted": "verified",
+      "note": "Audit sample under variant 'v14' (unseen=False)"
+    },
+    {
+      "id": "doc2_00346",
+      "field": "review_check",
+      "schema": "contract",
+      "variant": "v11",
+      "hard_case": "combined_hard",
+      "expected": "verified",
+      "predicted": "verified",
+      "note": "Audit sample under variant 'v11' (unseen=False)"
+    },
+    {
+      "id": "doc2_00354",
+      "field": "review_check",
+      "schema": "invoice",
+      "variant": "v12",
+      "hard_case": "combined_hard",
+      "expected": "verified",
+      "predicted": "verified",
+      "note": "Audit sample under variant 'v12' (unseen=False)"
+    },
+    {
+      "id": "doc2_00308",
+      "field": "review_check",
+      "schema": "meeting_minutes",
+      "variant": "v10",
+      "hard_case": "combined_hard",
+      "expected": "verified",
+      "predicted": "verified",
+      "note": "Audit sample under variant 'v10' (unseen=False)"
+    },
+    {
+      "id": "doc2_00002",
+      "field": "review_check",
+      "schema": "meeting_minutes",
+      "variant": "v01",
+      "hard_case": "ambiguous_date",
+      "expected": "verified",
+      "predicted": "verified",
+      "note": "Audit sample under variant 'v01' (unseen=False)"
+    },
+    {
+      "id": "doc2_00070",
+      "field": "review_check",
+      "schema": "contract",
+      "variant": "v03",
+      "hard_case": "broken_formula",
+      "expected": "verified",
+      "predicted": "verified",
+      "note": "Audit sample under variant 'v03' (unseen=False)"
+    },
+    {
+      "id": "doc2_00219",
+      "field": "review_check",
+      "schema": "invoice",
+      "variant": "v07",
+      "hard_case": "broken_formula",
+      "expected": "verified",
+      "predicted": "verified",
+      "note": "Audit sample under variant 'v07' (unseen=False)"
+    },
+    {
+      "id": "doc2_00258",
+      "field": "review_check",
+      "schema": "invoice",
+      "variant": "v09",
+      "hard_case": "clean",
+      "expected": "verified",
+      "predicted": "verified",
+      "note": "Audit sample under variant 'v09' (unseen=False)"
+    },
+    {
+      "id": "doc2_00392",
+      "field": "review_check",
+      "schema": "meeting_minutes",
+      "variant": "v13",
+      "hard_case": "clean",
+      "expected": "verified",
+      "predicted": "verified",
+      "note": "Audit sample under variant 'v13' (unseen=False)"
+    },
+    {
+      "id": "doc2_00204",
+      "field": "review_check",
+      "schema": "invoice",
+      "variant": "v07",
+      "hard_case": "ambiguous_date",
+      "expected": "verified",
+      "predicted": "verified",
+      "note": "Audit sample under variant 'v07' (unseen=False)"
+    },
+    {
+      "id": "doc2_00033",
+      "field": "review_check",
+      "schema": "invoice",
+      "variant": "v02",
+      "hard_case": "missing_field",
+      "expected": "verified",
+      "predicted": "verified",
+      "note": "Audit sample under variant 'v02' (unseen=False)"
+    },
+    {
+      "id": "doc2_00318",
+      "field": "review_check",
+      "schema": "invoice",
+      "variant": "v10",
+      "hard_case": "repeating_table",
+      "expected": "verified",
+      "predicted": "verified",
+      "note": "Audit sample under variant 'v10' (unseen=False)"
+    }
+  ]
+}

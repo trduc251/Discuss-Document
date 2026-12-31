@@ -2,6 +2,7 @@
 
 namespace Modules\Documents\Http\Controllers;
 
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Modules\Documents\Enums\AiTaskCode;
 use Modules\Documents\Models\AiJob;
@@ -62,6 +63,30 @@ TEXT;
         $results = $jobs->map(fn ($job) => $job->output_payload)->all();
 
         return view('documents::ai', compact('id', 'source', 'jobs', 'results'));
+    }
+
+    public function status(int $id): JsonResponse
+    {
+        $source = $this->assistant->snapshot($id, auth()->id());
+        abort_unless($source, 404);
+        $jobs = AiJob::where('document_id', $id)->where('requested_by', auth()->id())
+            ->where('input_snapshot_hash', $source['hash'])->get(['task_code', 'status']);
+        $statuses = [];
+        $running = false;
+        foreach ($jobs as $job) {
+            $st = $job->status->value;
+            $statuses[$job->task_code->value] = $st;
+            if (in_array($st, ['queued', 'running'], true)) {
+                $running = true;
+            }
+        }
+
+        return response()->json([
+            'document_id' => $id,
+            'running' => $running,
+            'statuses' => $statuses,
+            'updated_at' => now()->toIso8601String(),
+        ]);
     }
 
     public function run(int $id)

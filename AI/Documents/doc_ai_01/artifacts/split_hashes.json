@@ -1,0 +1,14 @@
+{
+  "train": {
+    "count": 2380,
+    "sha256": "bc6d2f962c5f1f4657030d038d169cef9718496b9893e4bea9bf346e929ea74c"
+  },
+  "val": {
+    "count": 420,
+    "sha256": "b4fe3867a99e143b3417217746025504b54182bc76b4e87b6ff70f4ad86e06fc"
+  },
+  "test": {
+    "count": 455,
+    "sha256": "17877550b4d09de37d2785279d3dfca2bbe1100a0d0af82427454c79bbda502c"
+  }
+}

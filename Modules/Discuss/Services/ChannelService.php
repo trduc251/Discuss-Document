@@ -297,6 +297,69 @@ final class ChannelService
         });
     }
 
+    public function softDelete(Channel $channel, User $actor, int $rowVersion, bool $confirmed, string $reason): Channel
+    {
+        if (! $confirmed) {
+            throw ValidationException::withMessages(['confirmed' => 'Cần xác nhận trước khi xóa mềm kênh.']);
+        }
+        $cleanReason = trim($reason);
+        if ($cleanReason === '') {
+            throw ValidationException::withMessages(['reason' => 'Vui lòng nhập lý do xóa kênh.']);
+        }
+        $actorId = (int) $actor->id;
+
+        return DB::transaction(function () use ($channel, $actorId, $rowVersion, $cleanReason): Channel {
+            $locked = Channel::query()->lockForUpdate()->findOrFail((int) $channel->id);
+            abort_if($locked->deleted_at !== null, 409, 'Kênh đã bị xóa mềm trước đó.');
+            abort_unless($this->access->isActiveMember($locked, $actorId), 404);
+            abort_unless($this->access->canSoftDeleteChannel($locked, $actorId), 403, 'Chỉ chủ kênh mới được xóa kênh.');
+            abort_if($locked->row_version !== $rowVersion, 409, 'Kênh đã thay đổi, hãy tải lại trang.');
+
+            $before = ['status' => $locked->status->value, 'deleted_at' => null, 'row_version' => $locked->row_version];
+            $nextVersion = $locked->row_version + 1;
+            $locked->forceFill([
+                'deleted_at' => now(),
+                'deleted_by' => $actorId,
+                'delete_reason' => mb_substr($cleanReason, 0, 255),
+                'row_version' => $nextVersion,
+            ])->save();
+
+            $this->audit->log((int) $locked->id, 'channel.soft_delete', [
+                'deleted_at' => $locked->deleted_at?->toIso8601String(),
+                'row_version' => $nextVersion,
+            ], $cleanReason, $before, actorId: $actorId);
+
+            return $locked;
+        });
+    }
+
+    public function restore(Channel $channel, User $actor): Channel
+    {
+        $actorId = (int) $actor->id;
+
+        return DB::transaction(function () use ($channel, $actorId): Channel {
+            $locked = Channel::query()->lockForUpdate()->findOrFail((int) $channel->id);
+            abort_unless($this->access->sameUnit($locked, $actorId) && $this->access->isOwner($locked, $actorId), 404);
+            abort_if($locked->deleted_at === null, 409, 'Kênh không ở trạng thái đã xóa.');
+
+            $before = ['deleted_at' => $locked->deleted_at?->toIso8601String(), 'delete_reason' => $locked->delete_reason, 'row_version' => $locked->row_version];
+            $nextVersion = $locked->row_version + 1;
+            $locked->forceFill([
+                'deleted_at' => null,
+                'deleted_by' => null,
+                'delete_reason' => null,
+                'row_version' => $nextVersion,
+            ])->save();
+
+            $this->audit->log((int) $locked->id, 'channel.restore', [
+                'deleted_at' => null,
+                'row_version' => $nextVersion,
+            ], null, $before, actorId: $actorId);
+
+            return $locked;
+        });
+    }
+
     private function storeAvatar(UploadedFile $file): string
     {
         $maxKb = (int) config('discuss.upload.avatar_max_kb', 2048);

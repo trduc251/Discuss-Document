@@ -1,0 +1,51 @@
+{
+  "task": "DOC-AI-02",
+  "seed": 20261231,
+  "total_records": 600,
+  "schemas": [
+    "invoice",
+    "contract",
+    "meeting_minutes"
+  ],
+  "total_layout_variants": 20,
+  "seen_variants": [
+    "v01",
+    "v02",
+    "v03",
+    "v04",
+    "v05",
+    "v06",
+    "v07",
+    "v08",
+    "v09",
+    "v10",
+    "v11",
+    "v12",
+    "v13",
+    "v14",
+    "v15"
+  ],
+  "unseen_test_variants": [
+    "v16",
+    "v17",
+    "v18",
+    "v19",
+    "v20"
+  ],
+  "unseen_test_count": 120,
+  "unseen_leakage_checked": true,
+  "splits": {
+    "train": {
+      "count": 345,
+      "sha256": "bfda057bbd985b82d0209f28a9c1d781e7c2c66df659b04a029e3027d29c90aa"
+    },
+    "val": {
+      "count": 75,
+      "sha256": "c1e831d8126b01a7f567ccb63e1b99f954923493febf40e0327087ba014fe486"
+    },
+    "test": {
+      "count": 180,
+      "sha256": "cf47b1d6fbf523d7bdd21ceda5cd97bb9d7253ce7212e0ae091cae8ee9c30d8d"
+    }
+  }
+}

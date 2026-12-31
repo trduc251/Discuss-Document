@@ -1,0 +1,1204 @@
+{
+  "generated_at": "2026-12-31T22:15:06+07:00",
+  "python_version": "3.15.2",
+  "models": {
+    "DOC-AI-01": {
+      "model": "DOC-AI-01",
+      "data_provenance": "100% synthetic template generator (AI/Documents/doc_ai_01/dataset.py)",
+      "classes": [
+        "invoice",
+        "purchase_order",
+        "contract",
+        "meeting_minutes",
+        "hr_policy",
+        "technical_spec",
+        "unknown"
+      ],
+      "vocab_size": 12144,
+      "class_balance_train": {
+        "purchase_order": 340,
+        "unknown": 340,
+        "hr_policy": 340,
+        "technical_spec": 340,
+        "invoice": 340,
+        "meeting_minutes": 340,
+        "contract": 340
+      },
+      "class_balance_test": {
+        "invoice": 65,
+        "hr_policy": 65,
+        "unknown": 65,
+        "meeting_minutes": 65,
+        "technical_spec": 65,
+        "contract": 65,
+        "purchase_order": 65
+      },
+      "overlap_audit": {
+        "train_count": 2380,
+        "test_count": 455,
+        "exact_overlap": 0,
+        "normalized_overlap": 0,
+        "unaccented_overlap": 0,
+        "template_skeleton_overlap": 0,
+        "template_skeleton_test_unique": 201,
+        "template_skeleton_overlap_ratio": 0.0,
+        "group_id_overlap": 0
+      },
+      "train_metrics": {
+        "n": 2380,
+        "accuracy": 1.0,
+        "macro_f1": 1.0,
+        "per_class": {
+          "invoice": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 340
+          },
+          "purchase_order": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 340
+          },
+          "contract": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 340
+          },
+          "meeting_minutes": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 340
+          },
+          "hr_policy": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 340
+          },
+          "technical_spec": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 340
+          },
+          "unknown": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 340
+          }
+        },
+        "confusion_matrix": {
+          "invoice": {
+            "invoice": 340,
+            "purchase_order": 0,
+            "contract": 0,
+            "meeting_minutes": 0,
+            "hr_policy": 0,
+            "technical_spec": 0,
+            "unknown": 0
+          },
+          "purchase_order": {
+            "invoice": 0,
+            "purchase_order": 340,
+            "contract": 0,
+            "meeting_minutes": 0,
+            "hr_policy": 0,
+            "technical_spec": 0,
+            "unknown": 0
+          },
+          "contract": {
+            "invoice": 0,
+            "purchase_order": 0,
+            "contract": 340,
+            "meeting_minutes": 0,
+            "hr_policy": 0,
+            "technical_spec": 0,
+            "unknown": 0
+          },
+          "meeting_minutes": {
+            "invoice": 0,
+            "purchase_order": 0,
+            "contract": 0,
+            "meeting_minutes": 340,
+            "hr_policy": 0,
+            "technical_spec": 0,
+            "unknown": 0
+          },
+          "hr_policy": {
+            "invoice": 0,
+            "purchase_order": 0,
+            "contract": 0,
+            "meeting_minutes": 0,
+            "hr_policy": 340,
+            "technical_spec": 0,
+            "unknown": 0
+          },
+          "technical_spec": {
+            "invoice": 0,
+            "purchase_order": 0,
+            "contract": 0,
+            "meeting_minutes": 0,
+            "hr_policy": 0,
+            "technical_spec": 340,
+            "unknown": 0
+          },
+          "unknown": {
+            "invoice": 0,
+            "purchase_order": 0,
+            "contract": 0,
+            "meeting_minutes": 0,
+            "hr_policy": 0,
+            "technical_spec": 0,
+            "unknown": 340
+          }
+        },
+        "mean_confidence": 1.0,
+        "warm_latency_ms": {
+          "mean": 2.123,
+          "p50": 1.789,
+          "p95": 4.108,
+          "p99": 7.093
+        }
+      },
+      "val_metrics": {
+        "n": 420,
+        "accuracy": 0.9476,
+        "macro_f1": 0.9474,
+        "per_class": {
+          "invoice": {
+            "precision": 1.0,
+            "recall": 0.9333,
+            "f1": 0.9655,
+            "support": 60
+          },
+          "purchase_order": {
+            "precision": 0.9667,
+            "recall": 0.9667,
+            "f1": 0.9667,
+            "support": 60
+          },
+          "contract": {
+            "precision": 0.9375,
+            "recall": 1.0,
+            "f1": 0.9677,
+            "support": 60
+          },
+          "meeting_minutes": {
+            "precision": 0.9667,
+            "recall": 0.9667,
+            "f1": 0.9667,
+            "support": 60
+          },
+          "hr_policy": {
+            "precision": 1.0,
+            "recall": 0.9667,
+            "f1": 0.9831,
+            "support": 60
+          },
+          "technical_spec": {
+            "precision": 0.96,
+            "recall": 0.8,
+            "f1": 0.8727,
+            "support": 60
+          },
+          "unknown": {
+            "precision": 0.8333,
+            "recall": 1.0,
+            "f1": 0.9091,
+            "support": 60
+          }
+        },
+        "confusion_matrix": {
+          "invoice": {
+            "invoice": 56,
+            "purchase_order": 1,
+            "contract": 1,
+            "meeting_minutes": 2,
+            "hr_policy": 0,
+            "technical_spec": 0,
+            "unknown": 0
+          },
+          "purchase_order": {
+            "invoice": 0,
+            "purchase_order": 58,
+            "contract": 1,
+            "meeting_minutes": 0,
+            "hr_policy": 0,
+            "technical_spec": 1,
+            "unknown": 0
+          },
+          "contract": {
+            "invoice": 0,
+            "purchase_order": 0,
+            "contract": 60,
+            "meeting_minutes": 0,
+            "hr_policy": 0,
+            "technical_spec": 0,
+            "unknown": 0
+          },
+          "meeting_minutes": {
+            "invoice": 0,
+            "purchase_order": 1,
+            "contract": 0,
+            "meeting_minutes": 58,
+            "hr_policy": 0,
+            "technical_spec": 1,
+            "unknown": 0
+          },
+          "hr_policy": {
+            "invoice": 0,
+            "purchase_order": 0,
+            "contract": 2,
+            "meeting_minutes": 0,
+            "hr_policy": 58,
+            "technical_spec": 0,
+            "unknown": 0
+          },
+          "technical_spec": {
+            "invoice": 0,
+            "purchase_order": 0,
+            "contract": 0,
+            "meeting_minutes": 0,
+            "hr_policy": 0,
+            "technical_spec": 48,
+            "unknown": 12
+          },
+          "unknown": {
+            "invoice": 0,
+            "purchase_order": 0,
+            "contract": 0,
+            "meeting_minutes": 0,
+            "hr_policy": 0,
+            "technical_spec": 0,
+            "unknown": 60
+          }
+        },
+        "mean_confidence": 0.8735,
+        "warm_latency_ms": {
+          "mean": 1.407,
+          "p50": 1.248,
+          "p95": 2.644,
+          "p99": 3.43
+        }
+      },
+      "test_metrics": {
+        "n": 455,
+        "accuracy": 0.9407,
+        "macro_f1": 0.9404,
+        "per_class": {
+          "invoice": {
+            "precision": 0.9265,
+            "recall": 0.9692,
+            "f1": 0.9474,
+            "support": 65
+          },
+          "purchase_order": {
+            "precision": 0.7805,
+            "recall": 0.9846,
+            "f1": 0.8707,
+            "support": 65
+          },
+          "contract": {
+            "precision": 0.9697,
+            "recall": 0.9846,
+            "f1": 0.9771,
+            "support": 65
+          },
+          "meeting_minutes": {
+            "precision": 0.9844,
+            "recall": 0.9692,
+            "f1": 0.9767,
+            "support": 65
+          },
+          "hr_policy": {
+            "precision": 0.9846,
+            "recall": 0.9846,
+            "f1": 0.9846,
+            "support": 65
+          },
+          "technical_spec": {
+            "precision": 1.0,
+            "recall": 0.9538,
+            "f1": 0.9764,
+            "support": 65
+          },
+          "unknown": {
+            "precision": 1.0,
+            "recall": 0.7385,
+            "f1": 0.8496,
+            "support": 65
+          }
+        },
+        "confusion_matrix": {
+          "invoice": {
+            "invoice": 63,
+            "purchase_order": 0,
+            "contract": 1,
+            "meeting_minutes": 1,
+            "hr_policy": 0,
+            "technical_spec": 0,
+            "unknown": 0
+          },
+          "purchase_order": {
+            "invoice": 0,
+            "purchase_order": 64,
+            "contract": 0,
+            "meeting_minutes": 0,
+            "hr_policy": 1,
+            "technical_spec": 0,
+            "unknown": 0
+          },
+          "contract": {
+            "invoice": 1,
+            "purchase_order": 0,
+            "contract": 64,
+            "meeting_minutes": 0,
+            "hr_policy": 0,
+            "technical_spec": 0,
+            "unknown": 0
+          },
+          "meeting_minutes": {
+            "invoice": 1,
+            "purchase_order": 0,
+            "contract": 1,
+            "meeting_minutes": 63,
+            "hr_policy": 0,
+            "technical_spec": 0,
+            "unknown": 0
+          },
+          "hr_policy": {
+            "invoice": 1,
+            "purchase_order": 0,
+            "contract": 0,
+            "meeting_minutes": 0,
+            "hr_policy": 64,
+            "technical_spec": 0,
+            "unknown": 0
+          },
+          "technical_spec": {
+            "invoice": 2,
+            "purchase_order": 1,
+            "contract": 0,
+            "meeting_minutes": 0,
+            "hr_policy": 0,
+            "technical_spec": 62,
+            "unknown": 0
+          },
+          "unknown": {
+            "invoice": 0,
+            "purchase_order": 17,
+            "contract": 0,
+            "meeting_minutes": 0,
+            "hr_policy": 0,
+            "technical_spec": 0,
+            "unknown": 48
+          }
+        },
+        "mean_confidence": 0.9251,
+        "warm_latency_ms": {
+          "mean": 1.464,
+          "p50": 1.331,
+          "p95": 2.709,
+          "p99": 3.378
+        }
+      },
+      "ablation_no_title_layout": {
+        "accuracy": 0.9626,
+        "macro_f1": 0.9628
+      },
+      "ablation_no_header_2lines": {
+        "accuracy": 0.9165,
+        "macro_f1": 0.9169
+      },
+      "top_features_per_class": {
+        "invoice": [
+          {
+            "feature": "bw:000",
+            "weight": 1.3246
+          },
+          {
+            "feature": "bw:vnd",
+            "weight": 1.1291
+          },
+          {
+            "feature": "bw:8",
+            "weight": 0.9756
+          },
+          {
+            "feature": "abw:000",
+            "weight": 0.8765
+          },
+          {
+            "feature": "abw:vnd",
+            "weight": 0.7527
+          },
+          {
+            "feature": "bw:usd",
+            "weight": 0.696
+          },
+          {
+            "feature": "bw:thue",
+            "weight": 0.6933
+          },
+          {
+            "feature": "abw:8",
+            "weight": 0.6504
+          }
+        ],
+        "purchase_order": [
+          {
+            "feature": "bw:giao",
+            "weight": 1.2231
+          },
+          {
+            "feature": "bw:kho",
+            "weight": 0.8967
+          },
+          {
+            "feature": "bw:phong",
+            "weight": 0.8619
+          },
+          {
+            "feature": "tw:dat",
+            "weight": 0.8583
+          },
+          {
+            "feature": "abw:giao",
+            "weight": 0.8133
+          },
+          {
+            "feature": "bw:duyet",
+            "weight": 0.7096
+          },
+          {
+            "feature": "bw:net",
+            "weight": 0.7025
+          },
+          {
+            "feature": "bw:don",
+            "weight": 0.6786
+          }
+        ],
+        "contract": [
+          {
+            "feature": "bw:ben",
+            "weight": 1.3054
+          },
+          {
+            "feature": "bw:party",
+            "weight": 0.8012
+          },
+          {
+            "feature": "bw:hai",
+            "weight": 0.7808
+          },
+          {
+            "feature": "bw:cham",
+            "weight": 0.748
+          },
+          {
+            "feature": "bw:han",
+            "weight": 0.6334
+          },
+          {
+            "feature": "bw:contract",
+            "weight": 0.5684
+          },
+          {
+            "feature": "bw:b",
+            "weight": 0.5595
+          },
+          {
+            "feature": "bw:dut",
+            "weight": 0.5557
+          }
+        ],
+        "meeting_minutes": [
+          {
+            "feature": "bw:cac",
+            "weight": 0.8087
+          },
+          {
+            "feature": "bw:phan",
+            "weight": 0.7068
+          },
+          {
+            "feature": "bw:nguyen",
+            "weight": 0.692
+          },
+          {
+            "feature": "bw:thong",
+            "weight": 0.6715
+          },
+          {
+            "feature": "tw:ban",
+            "weight": 0.6621
+          },
+          {
+            "feature": "bw:next",
+            "weight": 0.6359
+          },
+          {
+            "feature": "tw:buoi",
+            "weight": 0.6335
+          },
+          {
+            "feature": "bw:nhat",
+            "weight": 0.6146
+          }
+        ],
+        "hr_policy": [
+          {
+            "feature": "bw:vien",
+            "weight": 0.8071
+          },
+          {
+            "feature": "bw:nam",
+            "weight": 0.8065
+          },
+          {
+            "feature": "bw:hiem",
+            "weight": 0.7422
+          },
+          {
+            "feature": "bw:quy",
+            "weight": 0.6913
+          },
+          {
+            "feature": "bw:nhan",
+            "weight": 0.6587
+          },
+          {
+            "feature": "bw:phep",
+            "weight": 0.6003
+          },
+          {
+            "feature": "bw:staff",
+            "weight": 0.5885
+          },
+          {
+            "feature": "bw:nghi",
+            "weight": 0.5878
+          }
+        ],
+        "technical_spec": [
+          {
+            "feature": "bw:co",
+            "weight": 0.8438
+          },
+          {
+            "feature": "bw:rate",
+            "weight": 0.6933
+          },
+          {
+            "feature": "bw:postgresql",
+            "weight": 0.6065
+          },
+          {
+            "feature": "bw:cookies",
+            "weight": 0.6009
+          },
+          {
+            "feature": "bw:httponly",
+            "weight": 0.6009
+          },
+          {
+            "feature": "bw:khoa",
+            "weight": 0.5824
+          },
+          {
+            "feature": "bw:refresh",
+            "weight": 0.5684
+          },
+          {
+            "feature": "bw:path",
+            "weight": 0.5511
+          }
+        ],
+        "unknown": [
+          {
+            "feature": "bw:trang",
+            "weight": 0.7506
+          },
+          {
+            "feature": "bw:tuoi",
+            "weight": 0.6888
+          },
+          {
+            "feature": "bw:nuoc",
+            "weight": 0.6738
+          },
+          {
+            "feature": "bw:ca",
+            "weight": 0.6492
+          },
+          {
+            "feature": "bw:di",
+            "weight": 0.6396
+          },
+          {
+            "feature": "bw:chay",
+            "weight": 0.5638
+          },
+          {
+            "feature": "bw:---",
+            "weight": 0.527
+          },
+          {
+            "feature": "abw:trang",
+            "weight": 0.5004
+          }
+        ]
+      },
+      "ood_benchmark": {
+        "n": 42,
+        "accuracy": 1.0,
+        "macro_f1": 1.0,
+        "per_class": {
+          "invoice": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 6
+          },
+          "purchase_order": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 6
+          },
+          "contract": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 6
+          },
+          "meeting_minutes": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 6
+          },
+          "hr_policy": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 6
+          },
+          "technical_spec": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 6
+          },
+          "unknown": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 6
+          }
+        },
+        "confusion_matrix": {
+          "invoice": {
+            "invoice": 6,
+            "purchase_order": 0,
+            "contract": 0,
+            "meeting_minutes": 0,
+            "hr_policy": 0,
+            "technical_spec": 0,
+            "unknown": 0
+          },
+          "purchase_order": {
+            "invoice": 0,
+            "purchase_order": 6,
+            "contract": 0,
+            "meeting_minutes": 0,
+            "hr_policy": 0,
+            "technical_spec": 0,
+            "unknown": 0
+          },
+          "contract": {
+            "invoice": 0,
+            "purchase_order": 0,
+            "contract": 6,
+            "meeting_minutes": 0,
+            "hr_policy": 0,
+            "technical_spec": 0,
+            "unknown": 0
+          },
+          "meeting_minutes": {
+            "invoice": 0,
+            "purchase_order": 0,
+            "contract": 0,
+            "meeting_minutes": 6,
+            "hr_policy": 0,
+            "technical_spec": 0,
+            "unknown": 0
+          },
+          "hr_policy": {
+            "invoice": 0,
+            "purchase_order": 0,
+            "contract": 0,
+            "meeting_minutes": 0,
+            "hr_policy": 6,
+            "technical_spec": 0,
+            "unknown": 0
+          },
+          "technical_spec": {
+            "invoice": 0,
+            "purchase_order": 0,
+            "contract": 0,
+            "meeting_minutes": 0,
+            "hr_policy": 0,
+            "technical_spec": 6,
+            "unknown": 0
+          },
+          "unknown": {
+            "invoice": 0,
+            "purchase_order": 0,
+            "contract": 0,
+            "meeting_minutes": 0,
+            "hr_policy": 0,
+            "technical_spec": 0,
+            "unknown": 6
+          }
+        }
+      },
+      "ood_slice_accuracy": {
+        "standard": 1.0,
+        "unaccented": 1.0,
+        "typo": 1.0,
+        "ambiguous": 1.0
+      },
+      "ood_errors": [],
+      "cold_subprocess_latency": {
+        "runs": 5,
+        "mean_ms": 144.8,
+        "p50_ms": 144.251,
+        "p95_ms": 151.071,
+        "p99_ms": 151.071
+      }
+    },
+    "DOC-AI-02": {
+      "model": "DOC-AI-02",
+      "data_provenance": "100% synthetic generator with 15 seen + 5 held-out layout variants (AI/Documents/doc_ai_02/dataset.py)",
+      "overlap_audit": {
+        "train_count": 345,
+        "test_count": 180,
+        "exact_overlap": 0,
+        "normalized_overlap": 0,
+        "unaccented_overlap": 0,
+        "template_skeleton_overlap": 0,
+        "template_skeleton_test_unique": 179,
+        "template_skeleton_overlap_ratio": 0.0
+      },
+      "seen_variants_count": 1,
+      "unseen_test_variants": [],
+      "test_field_metrics": {
+        "tp": 943,
+        "fp": 0,
+        "fn": 8,
+        "precision": 1.0,
+        "recall": 0.9916,
+        "f1": 0.9958
+      },
+      "warm_latency_ms": {
+        "mean": 0.742,
+        "p50": 0.698,
+        "p95": 1.039,
+        "p99": 1.191
+      },
+      "ood_key_fields_matched": "12/13",
+      "ood_recall": 0.9231,
+      "ood_false_positives_on_missing_docs": 0,
+      "cold_subprocess_latency": {
+        "runs": 5,
+        "mean_ms": 130.3,
+        "p50_ms": 128.678,
+        "p95_ms": 154.909,
+        "p99_ms": 154.909
+      }
+    },
+    "DSC-AI-01": {
+      "model": "DSC-AI-01",
+      "data_provenance": "100% synthetic grouped thread generator (AI/Discuss/dsc_ai_01/dataset.py)",
+      "classes": [
+        "decision",
+        "disagreement",
+        "revision",
+        "context",
+        "noise"
+      ],
+      "overlap_audit": {
+        "train_count": 1734,
+        "test_count": 369,
+        "exact_overlap": 0,
+        "normalized_overlap": 0,
+        "unaccented_overlap": 0,
+        "template_skeleton_overlap": 0,
+        "template_skeleton_test_unique": 83,
+        "template_skeleton_overlap_ratio": 0.0,
+        "group_id_overlap": 0
+      },
+      "test_metrics": {
+        "n": 369,
+        "accuracy": 0.9864,
+        "macro_f1": 0.9896,
+        "per_class": {
+          "decision": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 79
+          },
+          "disagreement": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 60
+          },
+          "revision": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 38
+          },
+          "context": {
+            "precision": 0.9485,
+            "recall": 1.0,
+            "f1": 0.9735,
+            "support": 92
+          },
+          "noise": {
+            "precision": 1.0,
+            "recall": 0.95,
+            "f1": 0.9744,
+            "support": 100
+          }
+        },
+        "confusion_matrix": {
+          "decision": {
+            "decision": 79,
+            "disagreement": 0,
+            "revision": 0,
+            "context": 0,
+            "noise": 0
+          },
+          "disagreement": {
+            "decision": 0,
+            "disagreement": 60,
+            "revision": 0,
+            "context": 0,
+            "noise": 0
+          },
+          "revision": {
+            "decision": 0,
+            "disagreement": 0,
+            "revision": 38,
+            "context": 0,
+            "noise": 0
+          },
+          "context": {
+            "decision": 0,
+            "disagreement": 0,
+            "revision": 0,
+            "context": 92,
+            "noise": 0
+          },
+          "noise": {
+            "decision": 0,
+            "disagreement": 0,
+            "revision": 0,
+            "context": 5,
+            "noise": 95
+          }
+        },
+        "warm_latency_ms": {
+          "mean": 0.247,
+          "p50": 0.243,
+          "p95": 0.334,
+          "p99": 0.481
+        }
+      },
+      "ood_benchmark": {
+        "n": 25,
+        "accuracy": 1.0,
+        "macro_f1": 1.0,
+        "per_class": {
+          "decision": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 5
+          },
+          "disagreement": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 5
+          },
+          "revision": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 5
+          },
+          "context": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 5
+          },
+          "noise": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 5
+          }
+        },
+        "confusion_matrix": {
+          "decision": {
+            "decision": 5,
+            "disagreement": 0,
+            "revision": 0,
+            "context": 0,
+            "noise": 0
+          },
+          "disagreement": {
+            "decision": 0,
+            "disagreement": 5,
+            "revision": 0,
+            "context": 0,
+            "noise": 0
+          },
+          "revision": {
+            "decision": 0,
+            "disagreement": 0,
+            "revision": 5,
+            "context": 0,
+            "noise": 0
+          },
+          "context": {
+            "decision": 0,
+            "disagreement": 0,
+            "revision": 0,
+            "context": 5,
+            "noise": 0
+          },
+          "noise": {
+            "decision": 0,
+            "disagreement": 0,
+            "revision": 0,
+            "context": 0,
+            "noise": 5
+          }
+        }
+      },
+      "ood_slice_accuracy": {
+        "standard": 1.0,
+        "unaccented": 1.0,
+        "typo": 1.0
+      },
+      "cold_subprocess_latency": {
+        "runs": 5,
+        "mean_ms": 117.8,
+        "p50_ms": 116.108,
+        "p95_ms": 123.525,
+        "p99_ms": 123.525
+      }
+    },
+    "DSC-AI-02": {
+      "model": "DSC-AI-02",
+      "data_provenance": "100% synthetic grouped thread generator (AI/Discuss/dsc_ai_02/dataset.py)",
+      "classes": [
+        "none",
+        "proposed",
+        "agreed",
+        "cancelled",
+        "completed"
+      ],
+      "overlap_audit": {
+        "train_count": 1229,
+        "test_count": 274,
+        "exact_overlap": 0,
+        "normalized_overlap": 0,
+        "unaccented_overlap": 0,
+        "template_skeleton_overlap": 0,
+        "template_skeleton_test_unique": 114,
+        "template_skeleton_overlap_ratio": 0.0,
+        "group_id_overlap": 0
+      },
+      "test_metrics": {
+        "n": 274,
+        "accuracy": 1.0,
+        "macro_f1": 1.0,
+        "per_class": {
+          "none": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 83
+          },
+          "proposed": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 88
+          },
+          "agreed": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 64
+          },
+          "cancelled": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 26
+          },
+          "completed": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 13
+          }
+        },
+        "confusion_matrix": {
+          "none": {
+            "none": 83,
+            "proposed": 0,
+            "agreed": 0,
+            "cancelled": 0,
+            "completed": 0
+          },
+          "proposed": {
+            "none": 0,
+            "proposed": 88,
+            "agreed": 0,
+            "cancelled": 0,
+            "completed": 0
+          },
+          "agreed": {
+            "none": 0,
+            "proposed": 0,
+            "agreed": 64,
+            "cancelled": 0,
+            "completed": 0
+          },
+          "cancelled": {
+            "none": 0,
+            "proposed": 0,
+            "agreed": 0,
+            "cancelled": 26,
+            "completed": 0
+          },
+          "completed": {
+            "none": 0,
+            "proposed": 0,
+            "agreed": 0,
+            "cancelled": 0,
+            "completed": 13
+          }
+        },
+        "warm_latency_ms": {
+          "mean": 0.32,
+          "p50": 0.298,
+          "p95": 0.421,
+          "p99": 0.923
+        }
+      },
+      "ood_benchmark": {
+        "n": 20,
+        "accuracy": 1.0,
+        "macro_f1": 1.0,
+        "per_class": {
+          "none": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 4
+          },
+          "proposed": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 4
+          },
+          "agreed": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 4
+          },
+          "cancelled": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 4
+          },
+          "completed": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "support": 4
+          }
+        },
+        "confusion_matrix": {
+          "none": {
+            "none": 4,
+            "proposed": 0,
+            "agreed": 0,
+            "cancelled": 0,
+            "completed": 0
+          },
+          "proposed": {
+            "none": 0,
+            "proposed": 4,
+            "agreed": 0,
+            "cancelled": 0,
+            "completed": 0
+          },
+          "agreed": {
+            "none": 0,
+            "proposed": 0,
+            "agreed": 4,
+            "cancelled": 0,
+            "completed": 0
+          },
+          "cancelled": {
+            "none": 0,
+            "proposed": 0,
+            "agreed": 0,
+            "cancelled": 4,
+            "completed": 0
+          },
+          "completed": {
+            "none": 0,
+            "proposed": 0,
+            "agreed": 0,
+            "cancelled": 0,
+            "completed": 4
+          }
+        }
+      },
+      "ood_slice_accuracy": {
+        "standard": 1.0,
+        "unaccented": 1.0,
+        "typo": 1.0
+      },
+      "cold_subprocess_latency": {
+        "runs": 5,
+        "mean_ms": 113.1,
+        "p50_ms": 112.687,
+        "p95_ms": 118.923,
+        "p99_ms": 118.923
+      }
+    }
+  }
+}

@@ -33,12 +33,12 @@ textarea{width:100%;display:block;margin:16px 0;resize:vertical;min-height:200px
     @else
         <a href="/modules/discuss{{ $id ? '?channel='.$id : '' }}">← Discuss</a>
     @endif
-    <span class="badge">AI thử nghiệm · Chạy cục bộ</span>
+    <span class="badge">{{ config('discuss.ai.engine') === 'model' ? 'AI tự huấn luyện · Offline' : 'AI baseline · Chạy cục bộ' }}</span>
 </nav>
 <header>
     <h1>Tóm tắt và tìm việc cần làm</h1>
     <p>{{ $source['title'] ?? 'Chọn một mẫu hoặc nhập hội thoại của bạn.' }}</p>
-    <small>Chọn tin nổi bật bằng LexRank và nhận diện cam kết bằng quy tắc tiếng Việt. Chưa huấn luyện trên dữ liệu của nhóm.</small>
+    <small>{{ config('discuss.ai.engine') === 'model' ? 'Suy luận offline bằng mô hình Python tự huấn luyện có checkpoint SHA-256, hiệu chỉnh nhiệt độ và cơ chế abstain.' : 'Chọn tin nổi bật bằng LexRank và nhận diện cam kết bằng quy tắc tiếng Việt.' }}</small>
 </header>
 <div class="grid">
 <div>
@@ -66,15 +66,27 @@ textarea{width:100%;display:block;margin:16px 0;resize:vertical;min-height:200px
     @else
     <section>
         <h2>Phân tích riêng của bạn</h2>
-        <p>Chỉ đọc tối đa 40 tin nhắn văn bản gần nhất trong kênh.</p>
+        @php($thread = $source['thread'] ?? null)
+        @php($aiUrl = '/modules/discuss/ai/'.$id.($thread ? '?thread='.$thread : ''))
+        @if($thread)
+            <p>Luồng #{{ $thread }} gồm tin gốc và tối đa 39 câu trả lời trực tiếp gần nhất.</p>
+            <a href="/modules/discuss?channel={{ $id }}&amp;around={{ $thread }}#m{{ $thread }}">Xem trong kênh</a>
+        @else
+            <p>Chỉ đọc tối đa 40 tin nhắn văn bản gần nhất trong kênh.</p>
+        @endif
+        <small>Giờ Việt Nam (UTC+7). {{ config('discuss.ai.engine') === 'model' ? 'Hiển thị độ tin cậy đã hiệu chỉnh nhiệt độ khi có từ mô hình.' : 'Đề xuất chưa có điểm tin cậy đã hiệu chuẩn.' }}</small>
         <p><small>Chấp nhận chỉ lưu đánh giá. Hệ thống không giao việc hoặc gửi tin nhắn.</small></p>
         @if($jobs->isEmpty() || $jobs->contains(fn ($j) => in_array($j->status->value, ['failed', 'expired'])))
-            <form method="post" action="/modules/discuss/ai/{{ $id }}">@csrf<button>Phân tích ngay</button></form>
+            <form method="post" action="{{ $aiUrl }}">@csrf<button>Phân tích ngay</button></form>
         @endif
         @if($jobs->contains(fn ($j) => in_array($j->status->value, ['queued', 'running'])))
-            <p role="status">Đang xử lý… <a href="/modules/discuss/ai/{{ $id }}">Làm mới</a></p>
+            <p role="status">Đang xử lý… <a href="{{ $aiUrl }}">Làm mới</a></p>
             @if(request()->integer('wait') < 15)
-            <script>setTimeout(() => location.replace('/modules/discuss/ai/{{ $id }}?wait={{ max(0, request()->integer('wait')) + 1 }}'), 2000)</script>
+            <script>
+              const next = new URL(location.href);
+              next.searchParams.set('wait', '{{ max(0, request()->integer('wait')) + 1 }}');
+              setTimeout(() => location.replace(next.href), 2000);
+            </script>
             @endif
         @endif
         @if($jobs->contains(fn ($j) => $j->status->value === 'failed'))
@@ -102,18 +114,19 @@ textarea{width:100%;display:block;margin:16px 0;resize:vertical;min-height:200px
 <section>
     <div class="row"><h2>Tóm tắt thảo luận</h2><small>DSC-AI-01</small></div>
     @if(isset($summary['reason']))
-        <p>{{ $summary['reason'] }}</p>
+        <p class="warning">{{ $summary['reason'] }}</p>
     @else
         @foreach($summary['items'] as $note)
             <article>
                 <span class="badge">{{ $note['kind'] }}</span>
+                @if(isset($note['confidence']))<span class="badge" title="Độ tin cậy dự đoán">{{ number_format((float) $note['confidence'] * 100, 1) }}%</span>@endif
                 <b>{{ $source['names'][$note['author_id']] ?? 'Thành viên cũ' }}</b>
                 @foreach($note['message_ids'] as $ref)<a class="ref" href="#s{{ $ref }}">#{{ $ref }}</a>@endforeach
                 <p>{{ $note['quote'] }}</p>
             </article>
         @endforeach
         @if($id)
-            <small>Đến {{ $jobs['DSC-AI-01']->cutoff_at->format('H:i d/m/Y') }}</small>
+            <small>Đến {{ $jobs['DSC-AI-01']->cutoff_at->setTimezone('Asia/Ho_Chi_Minh')->format('H:i d/m/Y') }}@if($jobs['DSC-AI-01']->model_version) · {{ $jobs['DSC-AI-01']->model_version }}@endif</small>
             @include('discuss::ai-review', ['job' => $jobs['DSC-AI-01'], 'status' => $summary['decision_status'] ?? 'pending', 'draft' => null])
         @endif
     @endif
@@ -124,13 +137,15 @@ textarea{width:100%;display:block;margin:16px 0;resize:vertical;min-height:200px
     <div class="row"><h2>Việc cần làm</h2><small>DSC-AI-02</small></div>
     @php($labels = ['proposed'=>'Đề nghị','agreed'=>'Đã nhận','updated'=>'Đã đổi','cancelled'=>'Đã hủy','done'=>'Đã xong'])
     @if(isset($actions['reason']))
-        <p>{{ $actions['reason'] }}</p>
+        <p class="warning">{{ $actions['reason'] }}</p>
     @else
         @php($items = $id ? $jobs['DSC-AI-02']->actionDrafts->sortBy('id')->values() : $actions['items'])
         @foreach($items as $item)
             @php($state = $id ? $item->detected_status->value : $item['detected_status'])
+            @php($itemConf = $id ? $item->confidence : ($item['confidence'] ?? null))
             <article>
                 <span class="badge">{{ $labels[$state] }}</span>
+                @if($itemConf !== null)<span class="badge" title="Độ tin cậy dự đoán">{{ number_format((float) $itemConf * 100, 1) }}%</span>@endif
                 @foreach($item['source_message_ids'] as $ref)<a class="ref" href="#s{{ $ref }}">#{{ $ref }}</a>@endforeach
                 <p><b>{{ $item['title'] }}</b></p>
                 <small>{{ $source['names'][$item['owner_id']] ?? 'Chưa rõ người nhận' }} ·

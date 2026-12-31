@@ -65,11 +65,39 @@ final class AttachmentService
                 ]);
             }
             $realMime = $finfo->file($file->getRealPath());
-            if (! is_string($realMime) || ! in_array($realMime, $allowedMimes, true)) {
+            $matchesExtension = match ($ext) {
+                'txt' => $realMime === 'text/plain',
+                'csv' => in_array($realMime, ['text/plain', 'text/csv', 'application/csv'], true),
+                'jpg', 'jpeg' => $realMime === 'image/jpeg',
+                'png', 'gif', 'webp' => $realMime === 'image/'.$ext,
+                'pdf' => $realMime === 'application/pdf',
+                'zip' => in_array($realMime, ['application/zip', 'application/x-zip-compressed'], true),
+                'docx', 'xlsx' => $this->matchesOfficeFormat($file, $ext),
+                default => false,
+            };
+            if (! $matchesExtension || ! in_array($realMime, $allowedMimes, true)) {
                 throw ValidationException::withMessages([
                     'attachments' => 'Nội dung tệp không khớp với định dạng được phép.',
                 ]);
             }
+        }
+    }
+
+    private function matchesOfficeFormat(UploadedFile $file, string $extension): bool
+    {
+        if (! class_exists(\ZipArchive::class)) {
+            return false;
+        }
+        $archive = new \ZipArchive;
+        if ($archive->open($file->getRealPath(), \ZipArchive::RDONLY) !== true) {
+            return false;
+        }
+        try {
+            $main = $extension === 'docx' ? 'word/document.xml' : 'xl/workbook.xml';
+
+            return $archive->locateName('[Content_Types].xml') !== false && $archive->locateName($main) !== false;
+        } finally {
+            $archive->close();
         }
     }
 
@@ -82,25 +110,30 @@ final class AttachmentService
         $storedPaths = [];
         $finfo = new \finfo(FILEINFO_MIME_TYPE);
 
-        foreach ($files as $file) {
-            $ext = strtolower($file->getClientOriginalExtension());
-            $safeFilename = Str::uuid()->toString().($ext !== '' ? '.'.$ext : '');
-            $path = $file->storeAs('discuss/'.$channel->id, $safeFilename, 'local');
-            abort_unless($path !== false, 500, 'Không thể lưu tệp đính kèm.');
-            $storedPaths[] = $path;
+        try {
+            foreach ($files as $file) {
+                $ext = strtolower($file->getClientOriginalExtension());
+                $safeFilename = Str::uuid()->toString().($ext !== '' ? '.'.$ext : '');
+                $path = $file->storeAs('discuss/'.$channel->id, $safeFilename, 'local');
+                abort_unless($path !== false, 500, 'Không thể lưu tệp đính kèm.');
+                $storedPaths[] = $path;
 
-            $realMime = $finfo->file($file->getRealPath()) ?: $file->getMimeType();
-            $message->attachments()->forceCreate([
-                'source_type' => AttachmentSourceType::LocalUpload->value,
-                'channel_id' => (int) $channel->id,
-                'storage_path' => $path,
-                'original_name' => Str::limit($this->sanitizeDisplayName($file->getClientOriginalName()), 230, ''),
-                'mime_type' => is_string($realMime) ? Str::limit($realMime, 120, '') : null,
-                'size_bytes' => (int) $file->getSize(),
-                'sha256' => hash_file('sha256', $file->getRealPath()),
-                'uploaded_by' => $uploaderId,
-                'created_at' => now(),
-            ]);
+                $realMime = $finfo->file($file->getRealPath()) ?: $file->getMimeType();
+                $message->attachments()->forceCreate([
+                    'source_type' => AttachmentSourceType::LocalUpload->value,
+                    'channel_id' => (int) $channel->id,
+                    'storage_path' => $path,
+                    'original_name' => Str::limit($this->sanitizeDisplayName($file->getClientOriginalName()), 230, ''),
+                    'mime_type' => is_string($realMime) ? Str::limit($realMime, 120, '') : null,
+                    'size_bytes' => (int) $file->getSize(),
+                    'sha256' => hash_file('sha256', $file->getRealPath()),
+                    'uploaded_by' => $uploaderId,
+                    'created_at' => now(),
+                ]);
+            }
+        } catch (\Throwable $error) {
+            $this->cleanupPaths($storedPaths);
+            throw $error;
         }
 
         return $storedPaths;
@@ -390,7 +423,8 @@ final class AttachmentService
     public function listChannelFiles(Channel $channel, User $viewer): array
     {
         $viewerId = (int) $viewer->id;
-        abort_unless($this->access->isActiveMember($channel, $viewerId), 404);
+        $role = $this->access->roleOf($channel, $viewerId);
+        abort_unless($role, 404);
 
         $rows = MessageAttachment::query()
             ->where('channel_id', $channel->id)
@@ -424,9 +458,9 @@ final class AttachmentService
 
         $contract = $this->documentAccess();
 
-        return $rows->map(function (MessageAttachment $att) use ($channel, $viewerId, $revokedIds, $allRevs, $uploaderNames, $contract) {
+        return $rows->map(function (MessageAttachment $att) use ($channel, $viewerId, $role, $revokedIds, $allRevs, $uploaderNames, $contract) {
             $base = $this->formatForViewer($att, $viewerId, $revokedIds, $contract);
-            $canManage = $channel->archived_at === null && $this->access->canManageAttachment($channel, $att, $viewerId);
+            $canManage = $channel->archived_at === null && $this->access->canManageAttachmentWithRole($channel, $att, $viewerId, $role);
             $revokedUsers = $canManage
                 ? ($allRevs->get($att->id) ?? collect())->map(fn ($r) => [
                     'user_id' => (int) $r->user_id,

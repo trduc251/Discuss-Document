@@ -1,0 +1,682 @@
+{
+  "task": "DOC-AI-01",
+  "model_version": "doc-ai-01-hier-softmax-v2.0",
+  "checkpoint_sha256": "a59d32d80e1a3279e4357b41f3bd826cd7d3b404e7872fe611e37ecd5c1ce6e5",
+  "test_count": 455,
+  "learned_model": {
+    "macro_f1": 0.9404,
+    "accuracy": 0.9407,
+    "accuracy_ci_95": {
+      "mean": 0.9407,
+      "lower": 0.9187,
+      "upper": 0.9626
+    },
+    "ece": 0.0533,
+    "coverage": 0.8945,
+    "per_class": {
+      "invoice": {
+        "precision": 0.9265,
+        "recall": 0.9692,
+        "f1": 0.9474,
+        "support": 65
+      },
+      "purchase_order": {
+        "precision": 0.7805,
+        "recall": 0.9846,
+        "f1": 0.8707,
+        "support": 65
+      },
+      "contract": {
+        "precision": 0.9697,
+        "recall": 0.9846,
+        "f1": 0.9771,
+        "support": 65
+      },
+      "meeting_minutes": {
+        "precision": 0.9844,
+        "recall": 0.9692,
+        "f1": 0.9767,
+        "support": 65
+      },
+      "hr_policy": {
+        "precision": 0.9846,
+        "recall": 0.9846,
+        "f1": 0.9846,
+        "support": 65
+      },
+      "technical_spec": {
+        "precision": 1.0,
+        "recall": 0.9538,
+        "f1": 0.9764,
+        "support": 65
+      },
+      "unknown": {
+        "precision": 1.0,
+        "recall": 0.7385,
+        "f1": 0.8496,
+        "support": 65
+      }
+    },
+    "slices": {
+      "english": {
+        "count": 102,
+        "accuracy": 1.0
+      },
+      "multi_type": {
+        "count": 41,
+        "accuracy": 0.7561
+      },
+      "ocr_noise": {
+        "count": 22,
+        "accuracy": 1.0
+      },
+      "prose": {
+        "count": 85,
+        "accuracy": 0.8
+      },
+      "structured": {
+        "count": 72,
+        "accuracy": 1.0
+      },
+      "typo_prose": {
+        "count": 36,
+        "accuracy": 1.0
+      },
+      "unaccented": {
+        "count": 97,
+        "accuracy": 1.0
+      }
+    }
+  },
+  "baselines": {
+    "keyword_rules": {
+      "macro_f1": 0.591,
+      "accuracy": 0.5802,
+      "accuracy_ci_95": {
+        "mean": 0.5802,
+        "lower": 0.5363,
+        "upper": 0.622
+      },
+      "ece": 0.0895,
+      "coverage": 0.5626,
+      "per_class": {
+        "invoice": {
+          "precision": 0.5102,
+          "recall": 0.7692,
+          "f1": 0.6135,
+          "support": 65
+        },
+        "purchase_order": {
+          "precision": 0.9643,
+          "recall": 0.4154,
+          "f1": 0.5806,
+          "support": 65
+        },
+        "contract": {
+          "precision": 0.9091,
+          "recall": 0.4615,
+          "f1": 0.6122,
+          "support": 65
+        },
+        "meeting_minutes": {
+          "precision": 0.9333,
+          "recall": 0.4308,
+          "f1": 0.5895,
+          "support": 65
+        },
+        "hr_policy": {
+          "precision": 0.9375,
+          "recall": 0.6923,
+          "f1": 0.7965,
+          "support": 65
+        },
+        "technical_spec": {
+          "precision": 1.0,
+          "recall": 0.2923,
+          "f1": 0.4524,
+          "support": 65
+        },
+        "unknown": {
+          "precision": 0.3266,
+          "recall": 1.0,
+          "f1": 0.4924,
+          "support": 65
+        }
+      },
+      "slices": {
+        "english": {
+          "count": 102,
+          "accuracy": 0.2745
+        },
+        "multi_type": {
+          "count": 41,
+          "accuracy": 0.4634
+        },
+        "ocr_noise": {
+          "count": 22,
+          "accuracy": 0.7727
+        },
+        "prose": {
+          "count": 85,
+          "accuracy": 0.7294
+        },
+        "structured": {
+          "count": 72,
+          "accuracy": 0.8056
+        },
+        "typo_prose": {
+          "count": 36,
+          "accuracy": 0.3611
+        },
+        "unaccented": {
+          "count": 97,
+          "accuracy": 0.6907
+        }
+      }
+    },
+    "tfidf_centroid": {
+      "macro_f1": 0.9233,
+      "accuracy": 0.9231,
+      "accuracy_ci_95": {
+        "mean": 0.9231,
+        "lower": 0.8989,
+        "upper": 0.9473
+      },
+      "ece": 0.4297,
+      "coverage": 0.8945,
+      "per_class": {
+        "invoice": {
+          "precision": 0.875,
+          "recall": 0.9692,
+          "f1": 0.9197,
+          "support": 65
+        },
+        "purchase_order": {
+          "precision": 0.9538,
+          "recall": 0.9538,
+          "f1": 0.9538,
+          "support": 65
+        },
+        "contract": {
+          "precision": 0.9683,
+          "recall": 0.9385,
+          "f1": 0.9531,
+          "support": 65
+        },
+        "meeting_minutes": {
+          "precision": 0.7683,
+          "recall": 0.9692,
+          "f1": 0.8571,
+          "support": 65
+        },
+        "hr_policy": {
+          "precision": 0.9688,
+          "recall": 0.9538,
+          "f1": 0.9612,
+          "support": 65
+        },
+        "technical_spec": {
+          "precision": 1.0,
+          "recall": 0.9385,
+          "f1": 0.9683,
+          "support": 65
+        },
+        "unknown": {
+          "precision": 1.0,
+          "recall": 0.7385,
+          "f1": 0.8496,
+          "support": 65
+        }
+      },
+      "slices": {
+        "english": {
+          "count": 102,
+          "accuracy": 1.0
+        },
+        "multi_type": {
+          "count": 41,
+          "accuracy": 0.561
+        },
+        "ocr_noise": {
+          "count": 22,
+          "accuracy": 1.0
+        },
+        "prose": {
+          "count": 85,
+          "accuracy": 0.8
+        },
+        "structured": {
+          "count": 72,
+          "accuracy": 1.0
+        },
+        "typo_prose": {
+          "count": 36,
+          "accuracy": 1.0
+        },
+        "unaccented": {
+          "count": 97,
+          "accuracy": 1.0
+        }
+      }
+    }
+  },
+  "ablations": {
+    "no_layout_features": {
+      "macro_f1": 0.9738,
+      "accuracy": 0.9736,
+      "accuracy_ci_95": {
+        "mean": 0.9736,
+        "lower": 0.9604,
+        "upper": 0.989
+      },
+      "ece": 0.0553,
+      "coverage": 0.8571,
+      "per_class": {
+        "invoice": {
+          "precision": 0.913,
+          "recall": 0.9692,
+          "f1": 0.9403,
+          "support": 65
+        },
+        "purchase_order": {
+          "precision": 0.9692,
+          "recall": 0.9692,
+          "f1": 0.9692,
+          "support": 65
+        },
+        "contract": {
+          "precision": 0.9697,
+          "recall": 0.9846,
+          "f1": 0.9771,
+          "support": 65
+        },
+        "meeting_minutes": {
+          "precision": 0.9844,
+          "recall": 0.9692,
+          "f1": 0.9767,
+          "support": 65
+        },
+        "hr_policy": {
+          "precision": 0.9844,
+          "recall": 0.9692,
+          "f1": 0.9767,
+          "support": 65
+        },
+        "technical_spec": {
+          "precision": 1.0,
+          "recall": 0.9538,
+          "f1": 0.9764,
+          "support": 65
+        },
+        "unknown": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 65
+        }
+      },
+      "slices": {
+        "english": {
+          "count": 102,
+          "accuracy": 1.0
+        },
+        "multi_type": {
+          "count": 41,
+          "accuracy": 0.7073
+        },
+        "ocr_noise": {
+          "count": 22,
+          "accuracy": 1.0
+        },
+        "prose": {
+          "count": 85,
+          "accuracy": 1.0
+        },
+        "structured": {
+          "count": 72,
+          "accuracy": 1.0
+        },
+        "typo_prose": {
+          "count": 36,
+          "accuracy": 1.0
+        },
+        "unaccented": {
+          "count": 97,
+          "accuracy": 1.0
+        }
+      }
+    },
+    "no_char_ngrams_or_calibration": {
+      "macro_f1": 0.9306,
+      "accuracy": 0.9319,
+      "accuracy_ci_95": {
+        "mean": 0.9319,
+        "lower": 0.9099,
+        "upper": 0.956
+      },
+      "ece": 0.0973,
+      "coverage": 0.8242,
+      "per_class": {
+        "invoice": {
+          "precision": 0.913,
+          "recall": 0.9692,
+          "f1": 0.9403,
+          "support": 65
+        },
+        "purchase_order": {
+          "precision": 0.9688,
+          "recall": 0.9538,
+          "f1": 0.9612,
+          "support": 65
+        },
+        "contract": {
+          "precision": 0.9683,
+          "recall": 0.9385,
+          "f1": 0.9531,
+          "support": 65
+        },
+        "meeting_minutes": {
+          "precision": 0.9692,
+          "recall": 0.9692,
+          "f1": 0.9692,
+          "support": 65
+        },
+        "hr_policy": {
+          "precision": 0.9545,
+          "recall": 0.9692,
+          "f1": 0.9618,
+          "support": 65
+        },
+        "technical_spec": {
+          "precision": 0.9792,
+          "recall": 0.7231,
+          "f1": 0.8319,
+          "support": 65
+        },
+        "unknown": {
+          "precision": 0.8125,
+          "recall": 1.0,
+          "f1": 0.8966,
+          "support": 65
+        }
+      },
+      "slices": {
+        "english": {
+          "count": 102,
+          "accuracy": 0.902
+        },
+        "multi_type": {
+          "count": 41,
+          "accuracy": 0.6098
+        },
+        "ocr_noise": {
+          "count": 22,
+          "accuracy": 1.0
+        },
+        "prose": {
+          "count": 85,
+          "accuracy": 1.0
+        },
+        "structured": {
+          "count": 72,
+          "accuracy": 1.0
+        },
+        "typo_prose": {
+          "count": 36,
+          "accuracy": 0.8611
+        },
+        "unaccented": {
+          "count": 97,
+          "accuracy": 1.0
+        }
+      }
+    }
+  },
+  "beats_strongest_baseline": true,
+  "error_analysis_count": 27,
+  "error_analysis": [
+    {
+      "id": "doc1v2_03232",
+      "true_label": "unknown",
+      "pred_label": "purchase_order",
+      "confidence": 0.3813,
+      "hard_case": "prose",
+      "title": "Cảm nhận bộ phim mới xem",
+      "note": "Misclassified under slice 'prose' (top probs: {'purchase_order': 0.3813, 'unknown': 0.3649})"
+    },
+    {
+      "id": "doc1v2_03172",
+      "true_label": "technical_spec",
+      "pred_label": "invoice",
+      "confidence": 0.7347,
+      "hard_case": "multi_type",
+      "title": "Distributed Worker & Storage Blueprint",
+      "note": "Misclassified under slice 'multi_type' (top probs: {'invoice': 0.7347, 'technical_spec': 0.0916})"
+    },
+    {
+      "id": "doc1v2_02821",
+      "true_label": "invoice",
+      "pred_label": "meeting_minutes",
+      "confidence": 0.6535,
+      "hard_case": "multi_type",
+      "title": "Corporate E-Invoice #3821",
+      "note": "Misclassified under slice 'multi_type' (top probs: {'meeting_minutes': 0.6535, 'invoice': 0.2889})"
+    },
+    {
+      "id": "doc1v2_03217",
+      "true_label": "unknown",
+      "pred_label": "purchase_order",
+      "confidence": 0.3813,
+      "hard_case": "prose",
+      "title": "Cảm nhận bộ phim mới xem",
+      "note": "Misclassified under slice 'prose' (top probs: {'purchase_order': 0.3813, 'unknown': 0.3649})"
+    },
+    {
+      "id": "doc1v2_03245",
+      "true_label": "unknown",
+      "pred_label": "purchase_order",
+      "confidence": 0.3813,
+      "hard_case": "prose",
+      "title": "Cảm nhận bộ phim mới xem",
+      "note": "Misclassified under slice 'prose' (top probs: {'purchase_order': 0.3813, 'unknown': 0.3649})"
+    },
+    {
+      "id": "doc1v2_03109",
+      "true_label": "hr_policy",
+      "pred_label": "invoice",
+      "confidence": 0.9164,
+      "hard_case": "multi_type",
+      "title": "Staff Benefits & Remote Work Standard",
+      "note": "Misclassified under slice 'multi_type' (top probs: {'invoice': 0.9164, 'hr_policy': 0.0799})"
+    },
+    {
+      "id": "doc1v2_02956",
+      "true_label": "contract",
+      "pred_label": "invoice",
+      "confidence": 0.7822,
+      "hard_case": "multi_type",
+      "title": "Confidentiality & IP Assignment Contract",
+      "note": "Misclassified under slice 'multi_type' (top probs: {'invoice': 0.7822, 'contract': 0.2096})"
+    },
+    {
+      "id": "doc1v2_03246",
+      "true_label": "unknown",
+      "pred_label": "purchase_order",
+      "confidence": 0.3813,
+      "hard_case": "prose",
+      "title": "Cảm nhận bộ phim mới xem",
+      "note": "Misclassified under slice 'prose' (top probs: {'purchase_order': 0.3813, 'unknown': 0.3649})"
+    },
+    {
+      "id": "doc1v2_03015",
+      "true_label": "meeting_minutes",
+      "pred_label": "contract",
+      "confidence": 0.7581,
+      "hard_case": "multi_type",
+      "title": "Tóm tắt cuộc họp điều phối đầu tuần",
+      "note": "Misclassified under slice 'multi_type' (top probs: {'contract': 0.7581, 'meeting_minutes': 0.2408})"
+    },
+    {
+      "id": "doc1v2_03239",
+      "true_label": "unknown",
+      "pred_label": "purchase_order",
+      "confidence": 0.3813,
+      "hard_case": "prose",
+      "title": "Cảm nhận bộ phim mới xem",
+      "note": "Misclassified under slice 'prose' (top probs: {'purchase_order': 0.3813, 'unknown': 0.3649})"
+    },
+    {
+      "id": "doc1v2_02918",
+      "true_label": "purchase_order",
+      "pred_label": "hr_policy",
+      "confidence": 0.8568,
+      "hard_case": "multi_type",
+      "title": "Vendor PO Confirmation #3918",
+      "note": "Misclassified under slice 'multi_type' (top probs: {'hr_policy': 0.8568, 'purchase_order': 0.1032})"
+    },
+    {
+      "id": "doc1v2_03158",
+      "true_label": "technical_spec",
+      "pred_label": "invoice",
+      "confidence": 0.9878,
+      "hard_case": "multi_type",
+      "title": "Distributed Worker & Storage Blueprint",
+      "note": "Misclassified under slice 'multi_type' (top probs: {'invoice': 0.9878, 'technical_spec': 0.008})"
+    },
+    {
+      "id": "doc1v2_03202",
+      "true_label": "unknown",
+      "pred_label": "purchase_order",
+      "confidence": 0.3813,
+      "hard_case": "prose",
+      "title": "Cảm nhận bộ phim mới xem",
+      "note": "Misclassified under slice 'prose' (top probs: {'purchase_order': 0.3813, 'unknown': 0.3649})"
+    },
+    {
+      "id": "doc1v2_03125",
+      "true_label": "technical_spec",
+      "pred_label": "purchase_order",
+      "confidence": 0.8492,
+      "hard_case": "multi_type",
+      "title": "Distributed Worker & Storage Blueprint",
+      "note": "Misclassified under slice 'multi_type' (top probs: {'purchase_order': 0.8492, 'technical_spec': 0.1182})"
+    },
+    {
+      "id": "doc1v2_03218",
+      "true_label": "unknown",
+      "pred_label": "purchase_order",
+      "confidence": 0.3813,
+      "hard_case": "prose",
+      "title": "Cảm nhận bộ phim mới xem",
+      "note": "Misclassified under slice 'prose' (top probs: {'purchase_order': 0.3813, 'unknown': 0.3649})"
+    },
+    {
+      "id": "doc1v2_03057",
+      "true_label": "meeting_minutes",
+      "pred_label": "invoice",
+      "confidence": 0.9964,
+      "hard_case": "multi_type",
+      "title": "Steering Committee Recap",
+      "note": "Misclassified under slice 'multi_type' (top probs: {'invoice': 0.9964, 'hr_policy': 0.001})"
+    },
+    {
+      "id": "doc1v2_03209",
+      "true_label": "unknown",
+      "pred_label": "purchase_order",
+      "confidence": 0.3813,
+      "hard_case": "prose",
+      "title": "Cảm nhận bộ phim mới xem",
+      "note": "Misclassified under slice 'prose' (top probs: {'purchase_order': 0.3813, 'unknown': 0.3649})"
+    },
+    {
+      "id": "doc1v2_03238",
+      "true_label": "unknown",
+      "pred_label": "purchase_order",
+      "confidence": 0.3813,
+      "hard_case": "prose",
+      "title": "Cảm nhận bộ phim mới xem",
+      "note": "Misclassified under slice 'prose' (top probs: {'purchase_order': 0.3813, 'unknown': 0.3649})"
+    },
+    {
+      "id": "doc1v2_02811",
+      "true_label": "invoice",
+      "pred_label": "contract",
+      "confidence": 0.9532,
+      "hard_case": "multi_type",
+      "title": "Corporate E-Invoice #3811",
+      "note": "Misclassified under slice 'multi_type' (top probs: {'contract': 0.9532, 'invoice': 0.0364})"
+    },
+    {
+      "id": "doc1v2_03229",
+      "true_label": "unknown",
+      "pred_label": "purchase_order",
+      "confidence": 0.3813,
+      "hard_case": "prose",
+      "title": "Cảm nhận bộ phim mới xem",
+      "note": "Misclassified under slice 'prose' (top probs: {'purchase_order': 0.3813, 'unknown': 0.3649})"
+    },
+    {
+      "id": "doc1v2_03251",
+      "true_label": "unknown",
+      "pred_label": "purchase_order",
+      "confidence": 0.3813,
+      "hard_case": "prose",
+      "title": "Cảm nhận bộ phim mới xem",
+      "note": "Misclassified under slice 'prose' (top probs: {'purchase_order': 0.3813, 'unknown': 0.3649})"
+    },
+    {
+      "id": "doc1v2_03203",
+      "true_label": "unknown",
+      "pred_label": "purchase_order",
+      "confidence": 0.3813,
+      "hard_case": "prose",
+      "title": "Cảm nhận bộ phim mới xem",
+      "note": "Misclassified under slice 'prose' (top probs: {'purchase_order': 0.3813, 'unknown': 0.3649})"
+    },
+    {
+      "id": "doc1v2_03237",
+      "true_label": "unknown",
+      "pred_label": "purchase_order",
+      "confidence": 0.3813,
+      "hard_case": "prose",
+      "title": "Cảm nhận bộ phim mới xem",
+      "note": "Misclassified under slice 'prose' (top probs: {'purchase_order': 0.3813, 'unknown': 0.3649})"
+    },
+    {
+      "id": "doc1v2_03250",
+      "true_label": "unknown",
+      "pred_label": "purchase_order",
+      "confidence": 0.3813,
+      "hard_case": "prose",
+      "title": "Cảm nhận bộ phim mới xem",
+      "note": "Misclassified under slice 'prose' (top probs: {'purchase_order': 0.3813, 'unknown': 0.3649})"
+    },
+    {
+      "id": "doc1v2_03244",
+      "true_label": "unknown",
+      "pred_label": "purchase_order",
+      "confidence": 0.3813,
+      "hard_case": "prose",
+      "title": "Cảm nhận bộ phim mới xem",
+      "note": "Misclassified under slice 'prose' (top probs: {'purchase_order': 0.3813, 'unknown': 0.3649})"
+    },
+    {
+      "id": "doc1v2_03194",
+      "true_label": "unknown",
+      "pred_label": "purchase_order",
+      "confidence": 0.3813,
+      "hard_case": "prose",
+      "title": "Cảm nhận bộ phim mới xem",
+      "note": "Misclassified under slice 'prose' (top probs: {'purchase_order': 0.3813, 'unknown': 0.3649})"
+    },
+    {
+      "id": "doc1v2_03240",
+      "true_label": "unknown",
+      "pred_label": "purchase_order",
+      "confidence": 0.3813,
+      "hard_case": "prose",
+      "title": "Cảm nhận bộ phim mới xem",
+      "note": "Misclassified under slice 'prose' (top probs: {'purchase_order': 0.3813, 'unknown': 0.3649})"
+    }
+  ]
+}

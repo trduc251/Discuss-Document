@@ -1,0 +1,31 @@
+{
+  "task_code": "DSC-AI-01",
+  "dataset_version": "v2-template-disjoint",
+  "seed": 20261231,
+  "total_threads": 720,
+  "classes": [
+    "decision",
+    "disagreement",
+    "revision",
+    "context",
+    "noise"
+  ],
+  "split_counts": {
+    "train": 503,
+    "val": 108,
+    "test": 109
+  },
+  "template_skeleton_overlap": 0,
+  "template_skeleton_overlap_ratio": 0.0,
+  "test_hard_slices": {
+    "combined_hard": 11,
+    "multi_topic": 8,
+    "negation": 13,
+    "no_answer": 17,
+    "retracted": 11,
+    "revision": 13,
+    "sarcasm": 10,
+    "standard": 26
+  },
+  "source_note": "Strictly template-disjoint synthetic Vietnamese/English ERP dialogue benchmark (offline, NOT real enterprise data per DATA-01)."
+}

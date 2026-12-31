@@ -26,6 +26,8 @@ class ShareLink extends Model
     {
         return [
             'allowed_actions' => 'array',
+            'access_count' => 'integer',
+            'last_accessed_at' => 'datetime',
             'expires_at' => 'datetime',
             'revoked_at' => 'datetime',
             'created_at' => 'datetime',

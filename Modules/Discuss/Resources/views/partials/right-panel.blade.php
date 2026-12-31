@@ -1,10 +1,12 @@
 <aside class="dsc-right" id="dsc-right" aria-label="Chi tiết kênh">
-  <div class="dsc-tabs" role="tablist">
+  <button type="button" class="quiet dsc-close-right" data-dismiss-pane="dsc-right">Đóng thông tin ×</button>
+  <div class="dsc-tabs" role="tablist" aria-label="Chi tiết kênh">
     <button type="button" class="dsc-tab on" data-tab="info" role="tab">Thông tin</button>
     <button type="button" class="dsc-tab" data-tab="members" role="tab">Thành viên</button>
+    <button type="button" class="dsc-tab" data-tab="pins" role="tab">Ghim</button>
     <button type="button" class="dsc-tab" data-tab="files" role="tab">Tệp</button>
     <button type="button" class="dsc-tab" data-tab="notif" role="tab">Thông báo</button>
-    <button type="button" class="dsc-tab" data-tab="thread" role="tab">Thread</button>
+    <button type="button" class="dsc-tab" data-tab="thread" role="tab">Luồng</button>
   </div>
 
   <!-- Tab: Info & Owner Audit -->
@@ -40,7 +42,7 @@
     @endif
 
     @if(!empty($isOwner) && !$channel->isDirect())
-      <div class="panel">
+      <div class="panel stack">
         <form action="/modules/discuss/archive" method="post">@csrf
           <input type="hidden" name="channel" value="{{ $channel->id }}">
           <input type="hidden" name="row_version" value="{{ $channel->row_version }}">
@@ -48,6 +50,7 @@
             {{ $channel->archived_at ? 'Mở lại kênh' : 'Lưu trữ kênh' }}
           </button>
         </form>
+        <button type="button" class="quiet danger" id="btn-open-delete-channel" style="width:100%">Xóa mềm kênh (có khôi phục)</button>
       </div>
     @endif
 
@@ -87,10 +90,13 @@
         @php($mRole = $memberRoles[$id] ?? 'member')
         <div class="panel spread" style="margin:0">
           <div class="row">
-            <span class="avatar" style="width:28px;height:28px;font-size:12px">{{ mb_strtoupper(mb_substr($name, 0, 1)) }}</span>
+            <span class="avatar dsc-avatar-wrap" style="width:28px;height:28px;font-size:12px">
+              {{ mb_strtoupper(mb_substr($name, 0, 1)) }}
+              <span class="dsc-presence-dot {{ in_array((int) $id, $onlineUserIds ?? [], true) ? 'online' : '' }}" data-member-presence="{{ $id }}" title="{{ in_array((int) $id, $onlineUserIds ?? [], true) ? 'Trực tuyến' : 'Ngoại tuyến' }}"></span>
+            </span>
             <div>
               <div><b>{{ $name }}</b></div>
-              <small>{{ $mRole === 'owner' ? 'Chủ kênh' : ($mRole === 'moderator' ? 'Điều phối' : 'Thành viên') }}</small>
+              <small>{{ $mRole === 'owner' ? 'Chủ kênh' : ($mRole === 'moderator' ? 'Điều phối' : 'Thành viên') }} · <span data-member-status="{{ $id }}">{{ in_array((int) $id, $onlineUserIds ?? [], true) ? 'Trực tuyến' : 'Ngoại tuyến' }}</span></small>
             </div>
           </div>
           <div class="row" style="gap:4px">
@@ -127,6 +133,14 @@
     @endif
   </div>
 
+  <!-- Tab: Pinned Messages -->
+  <div class="dsc-tab-body" data-tab-body="pins">
+    <h3>Tin nhắn đã ghim</h3>
+    <div id="dsc-pins-list" class="stack">
+      <p class="hint">Nhấn tab này để xem các tin nhắn đã ghim trong kênh.</p>
+    </div>
+  </div>
+
   <!-- Tab: Shared Files -->
   <div class="dsc-tab-body" data-tab-body="files">
     <h3>File đã chia sẻ</h3>
@@ -160,9 +174,10 @@
 
   <!-- Tab: Thread -->
   <div class="dsc-tab-body" data-tab-body="thread">
-    <h3>Luồng trả lời (Thread)</h3>
+    <h3>Luồng trả lời</h3>
+    <a class="tag" id="dsc-thread-analysis" hidden>✦ Tóm tắt luồng này</a>
     <div id="dsc-thread-body" class="stack">
-      <p class="hint">Chọn "Thread" trên một tin nhắn để xem và trả lời theo luồng.</p>
+      <p class="hint">Chọn “Mở luồng” trên một tin nhắn để xem và trả lời.</p>
     </div>
     <form id="form-thread-reply" class="stack" hidden>
       <textarea id="thread-reply-input" rows="2" maxlength="6000" placeholder="Trả lời trong luồng…" aria-label="Trả lời Thread"></textarea>

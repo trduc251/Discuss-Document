@@ -2,8 +2,10 @@
 
 namespace Modules\Documents\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Modules\Documents\Enums\DocumentStatus;
@@ -15,6 +17,10 @@ class Document extends Model
 
     protected $table = 'doc_documents';
 
+    /**
+     * Hardened allowlist — privileged columns (owner_id, status, retention_hold,
+     * current_version_id, row_version, code, purged_at, trashed_at) must use forceFill().
+     */
     protected $fillable = [
         'folder_id',
         'title',
@@ -30,7 +36,24 @@ class Document extends Model
             'retention_hold' => 'boolean',
             'row_version' => 'integer',
             'archived_at' => 'datetime',
+            'trashed_at' => 'datetime',
+            'purged_at' => 'datetime',
         ];
+    }
+
+    public function scopeActive(Builder $query): Builder
+    {
+        return $query->where('status', DocumentStatus::Active->value);
+    }
+
+    public function scopeArchived(Builder $query): Builder
+    {
+        return $query->where('status', DocumentStatus::Archived->value);
+    }
+
+    public function scopeTrashed(Builder $query): Builder
+    {
+        return $query->where('status', DocumentStatus::Trashed->value);
     }
 
     public function folder(): BelongsTo
@@ -61,5 +84,15 @@ class Document extends Model
     public function aiJobs(): HasMany
     {
         return $this->hasMany(AiJob::class, 'document_id');
+    }
+
+    public function aiSuggestions(): HasMany
+    {
+        return $this->hasMany(AiSuggestion::class, 'document_id');
+    }
+
+    public function tags(): BelongsToMany
+    {
+        return $this->belongsToMany(Tag::class, 'doc_document_tag', 'document_id', 'tag_id');
     }
 }

@@ -532,6 +532,7 @@
             visibility: 'public',
             sharedWith: ['tv1', 'lan', 'huy', 'outsider'],
             status: 'active',
+            retentionHold: true,
             createdAt: '2026-11-05 09:00',
             versions: [
               {
@@ -1526,13 +1527,16 @@ Dù bước tạo bản xem Markdown bị lỗi, tệp gốc vẫn lưu thành c
               <button class="btn-outline btn-xs" onclick="dlCurrent()">⬇ Tải tệp gốc</button>
               ${canEdit && !isReadonly ? `<button class="btn-primary btn-xs" onclick="openNewVersionModal('${esc(doc.id)}')">+ Phiên bản mới</button>` : ''}
               ${canEdit && !isReadonly ? `<button class="btn-outline btn-xs" onclick="openMoveDocModal('${esc(doc.id)}')">⇄ Di chuyển</button>` : ''}
+              ${canEdit && doc.status !== 'deleted' ? `<button class="btn-outline btn-xs" onclick="toggleRetentionHold('${esc(doc.id)}')">${doc.retentionHold ? '🔓 Gỡ Retention Hold' : '🔒 Khóa lưu giữ'}</button>` : ''}
               ${canEdit && doc.status !== 'deleted' ? `<button class="btn-warning btn-xs" onclick="toggleArchiveDoc('${esc(doc.id)}')">${doc.status === 'archived' ? 'Mở lại' : 'Lưu trữ'}</button>` : ''}
               ${canEdit ? `<button class="${doc.status === 'deleted' ? 'btn-primary' : 'btn-danger'} btn-xs" onclick="toggleDeleteDoc('${esc(doc.id)}')">${doc.status === 'deleted' ? 'Khôi phục' : 'Xóa mềm'}</button>` : ''}
+              ${canEdit && doc.status === 'deleted' ? `<button class="btn-danger btn-xs" onclick="purgeDoc('${esc(doc.id)}')">✖ Xóa vĩnh viễn</button>` : ''}
             </div>
           </div>
           <div class="pill-row">
             <span class="pill pill-neutral" style="font-family:monospace;">${esc(doc.id)} • v${ver.verNum}</span>
             ${statusPill}
+            ${doc.retentionHold ? '<span class="pill pill-warn">🔒 Retention Hold</span>' : ''}
             ${storagePill}
             ${renderPill}
             <span class="pill pill-neutral">📁 ${esc(getFolderPathString(doc.folderId))}</span>
@@ -1541,7 +1545,7 @@ Dù bước tạo bản xem Markdown bị lỗi, tệp gốc vẫn lưu thành c
 
         ${isOldVer ? `<div class="banner banner-info"><span>📌 <b>Trích dẫn cố định (DOC-MF-03):</b> Đang xem đúng bản <b>v${ver.verNum}</b> (${esc(ver.createdAt)}). Bản hiện hành là <b>v${latest.verNum}</b>.</span><button class="btn-outline btn-xs" onclick="openDoc('${esc(doc.id)}', null)">Về bản mới nhất (v${latest.verNum})</button></div>` : ''}
         ${doc.status === 'archived' ? `<div class="banner banner-warn"><span>📦 Tài liệu đã <b>lưu trữ</b> — ở chế độ chỉ đọc. Mọi yêu cầu thêm phiên bản hoặc di chuyển sẽ bị máy chủ từ chối.</span></div>` : ''}
-        ${doc.status === 'deleted' ? `<div class="banner banner-err"><span>🗑 Tài liệu đã <b>xóa mềm</b> (chỉ Admin còn thấy). Liên kết cũ báo <code>410 Gone</code> cho người khác.</span></div>` : ''}
+        ${doc.status === 'deleted' ? `<div class="banner banner-err"><span>🗑 Tài liệu đã <b>xóa mềm</b> (chỉ Admin còn thấy). Liên kết cũ báo <code>410 Gone</code> cho người khác.${doc.retentionHold ? ' Đang bật <b>Retention Hold</b> — chặn xóa vĩnh viễn (<code>409</code>).' : ''}</span></div>` : ''}
 
         <div class="doc-subbar">
           <div class="view-toggle">
@@ -1844,6 +1848,24 @@ Dù bước tạo bản xem Markdown bị lỗi, tệp gốc vẫn lưu thành c
       d.status = d.status === 'archived' ? 'active' : 'archived';
       saveState(); renderAll();
       toast(d.status === 'archived' ? `Đã lưu trữ ${d.id} (chế độ chỉ đọc).` : `Đã mở lại ${d.id}.`);
+    };
+    window.toggleRetentionHold = (docId) => {
+      const d = getDoc(docId);
+      if (!d) return;
+      d.retentionHold = !d.retentionHold;
+      saveState(); renderAll();
+      toast(d.retentionHold ? `Đã bật khóa lưu giữ (Retention Hold) cho ${d.id}.` : `Đã gỡ khóa lưu giữ cho ${d.id}.`, d.retentionHold ? 'warn' : 'ok');
+    };
+    window.purgeDoc = (docId) => {
+      const d = getDoc(docId);
+      if (!d || d.status !== 'deleted') return;
+      if (d.retentionHold) {
+        return toast(`409 Conflict: Không thể xóa vĩnh viễn ${d.id} vì đang có khóa lưu giữ (Retention Hold).`, 'err');
+      }
+      state.documents = state.documents.filter(x => x.id !== docId);
+      state.activeDocId = null;
+      saveState(); renderAll();
+      toast(`Đã xóa vĩnh viễn ${docId} (mô phỏng đối soát purge).`, 'warn');
     };
     window.toggleDeleteDoc = (docId) => {
       const d = getDoc(docId);

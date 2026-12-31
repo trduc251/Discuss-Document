@@ -40,13 +40,23 @@ pre{background:#f8f9fb;padding:16px;font:14px/1.6 Consolas,monospace;max-height:
 <div class="meta spread">
 <div>
 <p>{{ $version->original_filename }} · {{ number_format($version->size_bytes/1024,1) }} KB</p>
-<p class="hint">Hết hạn: {{ $link->expires_at ? $link->expires_at->format('H:i d/m/Y') : 'Không giới hạn' }} · Quyền: {{ $canDownload ? 'Xem & tải xuống' : 'Chỉ xem' }}</p>
+<p class="hint">Hết hạn: {{ $link->expires_at ? $link->expires_at->format('H:i d/m/Y') : 'Không giới hạn' }} · Quyền: {{ $canDownload ? 'Xem & tải xuống' : 'Chỉ xem' }} @if (isset($link->access_count)) · {{ (int) $link->access_count }} lượt xem @endif</p>
 </div>
-@if($canDownload)
+@if ($canDownload && empty($needsPassword))
 <a class="btn" href="{{ url()->current() }}?download=1">↓ Tải bản gốc</a>
 @endif
 </div>
-@if($preview!==null)
+@if (! empty($needsPassword))
+  @if ($errors->any())
+    <div role="alert" style="margin-bottom:12px;padding:10px 12px;border-radius:9px;background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;font-size:13px">{{ $errors->first() }}</div>
+  @endif
+  <form method="post" action="/modules/documents/s/{{ $token }}/unlock" style="display:grid;gap:10px;max-width:380px;padding:16px;background:#f8f9fb;border:1px solid var(--line);border-radius:10px">@csrf
+    <h2 style="font-size:16px">Liên kết được bảo vệ bằng mật khẩu</h2>
+    <p class="hint">Vui lòng nhập mật khẩu do chủ sở hữu tài liệu cung cấp để xem trước hoặc tải xuống.</p>
+    <input type="password" name="password" required maxlength="64" placeholder="Nhập mật khẩu liên kết" autocomplete="current-password" style="padding:9px 12px;border:1px solid var(--line);border-radius:8px;font:inherit">
+    <button class="btn" type="submit" style="cursor:pointer;width:fit-content">Mở khóa tài liệu</button>
+  </form>
+@elseif ($preview!==null)
 @if($renderedPreview!==null)
 <div class="md-preview">{!! $renderedPreview !!}</div>
 @else

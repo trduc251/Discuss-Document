@@ -1,0 +1,70 @@
+{
+  "task": "DOC-AI-01",
+  "dataset_version": "v2-template-disjoint-multistyle",
+  "seed": 20261231,
+  "total_records": 3255,
+  "classes": [
+    "invoice",
+    "purchase_order",
+    "contract",
+    "meeting_minutes",
+    "hr_policy",
+    "technical_spec",
+    "unknown"
+  ],
+  "class_distribution_train": {
+    "invoice": 340,
+    "purchase_order": 340,
+    "contract": 340,
+    "meeting_minutes": 340,
+    "hr_policy": 340,
+    "technical_spec": 340,
+    "unknown": 340
+  },
+  "class_distribution_val": {
+    "invoice": 60,
+    "purchase_order": 60,
+    "contract": 60,
+    "meeting_minutes": 60,
+    "hr_policy": 60,
+    "technical_spec": 60,
+    "unknown": 60
+  },
+  "class_distribution_test": {
+    "invoice": 65,
+    "purchase_order": 65,
+    "contract": 65,
+    "meeting_minutes": 65,
+    "hr_policy": 65,
+    "technical_spec": 65,
+    "unknown": 65
+  },
+  "group_leakage_checked": true,
+  "template_skeleton_overlap_train_test": 0,
+  "template_skeleton_overlap_ratio": 0.0,
+  "splits": {
+    "train": {
+      "count": 2380,
+      "sha256": "bc6d2f962c5f1f4657030d038d169cef9718496b9893e4bea9bf346e929ea74c"
+    },
+    "val": {
+      "count": 420,
+      "sha256": "b4fe3867a99e143b3417217746025504b54182bc76b4e87b6ff70f4ad86e06fc"
+    },
+    "test": {
+      "count": 455,
+      "sha256": "17877550b4d09de37d2785279d3dfca2bbe1100a0d0af82427454c79bbda502c"
+    }
+  },
+  "hard_cases": [
+    "ambiguous",
+    "english",
+    "multi_type",
+    "ocr_noise",
+    "prose",
+    "structured",
+    "typo_prose",
+    "unaccented"
+  ],
+  "provenance_note": "Synthetic multi-style template-disjoint benchmark (NOT real enterprise data per DATA-01)."
+}

@@ -12,12 +12,30 @@ Broadcast::channel('discuss.channel.{channelId}', function ($user, int $channelI
     if (! $user || ! $user->can('access Discuss')) {
         return false;
     }
-    $channel = Channel::query()->find($channelId);
+    $channel = Channel::query()->whereNull('deleted_at')->find($channelId);
     if (! $channel) {
         return false;
     }
 
     return app(ChannelAccessService::class)->isActiveMember($channel, (int) $user->id);
+});
+
+Broadcast::channel('discuss.presence.{channelId}', function ($user, int $channelId): array|bool {
+    if (! $user || ! $user->can('access Discuss')) {
+        return false;
+    }
+    $channel = Channel::query()->whereNull('deleted_at')->find($channelId);
+    if (! $channel) {
+        return false;
+    }
+    if (! app(ChannelAccessService::class)->isActiveMember($channel, (int) $user->id)) {
+        return false;
+    }
+
+    return [
+        'id' => (int) $user->id,
+        'name' => (string) $user->name,
+    ];
 });
 
 Broadcast::channel('discuss.user.{userId}', function ($user, int $userId): bool {

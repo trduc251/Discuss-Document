@@ -37,8 +37,17 @@ class Message extends Model
             'last_reply_at' => 'datetime',
             'edited_at' => 'datetime',
             'retracted_by' => 'integer',
+            'pinned_at' => 'datetime',
+            'pinned_by' => 'integer',
+            'forwarded_from_message_id' => 'integer',
+            'forwarded_from_channel_id' => 'integer',
             'sent_at' => 'datetime',
         ];
+    }
+
+    public function reactions(): HasMany
+    {
+        return $this->hasMany(MessageReaction::class, 'message_id');
     }
 
     public function mentions(): HasMany

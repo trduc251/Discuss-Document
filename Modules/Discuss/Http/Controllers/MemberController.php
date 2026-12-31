@@ -14,12 +14,14 @@ use Modules\Discuss\Http\Requests\UpdateMemberRoleRequest;
 use Modules\Discuss\Models\Channel;
 use Modules\Discuss\Services\ChannelAccessService;
 use Modules\Discuss\Services\MembershipService;
+use Modules\Discuss\Services\SyncService;
 
 final class MemberController
 {
     public function __construct(
         private readonly MembershipService $memberships,
         private readonly ChannelAccessService $access,
+        private readonly SyncService $sync,
     ) {}
 
     public function index(Request $request, int $id): JsonResponse
@@ -36,7 +38,9 @@ final class MemberController
             ->get(['id', 'name', 'email'])
             ->keyBy('id');
 
-        $items = $activeMembers->map(function ($m) use ($channel, $users, $viewerId) {
+        $onlineIds = $this->sync->onlineUserIds($activeMembers->pluck('user_id')->map(fn ($i) => (int) $i)->all());
+
+        $items = $activeMembers->map(function ($m) use ($channel, $users, $viewerId, $onlineIds) {
             $uid = (int) $m->user_id;
             $u = $users->get($uid);
             $role = $channel->isDirect()
@@ -48,6 +52,8 @@ final class MemberController
                 'name' => (string) ($u?->name ?? '#'.$uid),
                 'email' => (string) ($u?->email ?? ''),
                 'role' => $role,
+                'is_online' => in_array($uid, $onlineIds, true),
+                'last_seen_at' => $m->last_seen_at?->toIso8601String(),
                 'joined_at' => $m->joined_at?->toIso8601String(),
                 'can_remove' => $this->access->canRemoveMember($channel, $viewerId, $m),
                 'can_change_role' => $this->access->canChangeMemberRole($channel, $viewerId, $m),

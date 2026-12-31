@@ -51,22 +51,31 @@ TEXT;
         return compact('text', 'source', 'results', 'examples', 'sample') + ['id' => null];
     }
 
-    public function show(int $id)
+    private function thread(Request $request): ?int
     {
-        $source = $this->assistant->snapshot($id, auth()->id());
+        $request->validate(['thread' => 'nullable|integer|min:1']);
+
+        return $request->filled('thread') ? $request->integer('thread') : null;
+    }
+
+    public function show(Request $request, int $id)
+    {
+        $thread = $this->thread($request);
+        $source = $this->assistant->snapshot($id, auth()->id(), false, $thread);
         abort_unless($source, 404);
         $jobs = AiJob::with('actionDrafts')->where('channel_id', $id)->where('requested_by', auth()->id())
-            ->where('input_snapshot_hash', $source['hash'])->get()->keyBy(fn ($job) => $job->task_code->value);
-        $results = $jobs->map(fn ($job) => $job->output_payload)->all();
+            ->where('thread_root_id', $thread)->where('input_snapshot_hash', $source['hash'])->get()->keyBy(fn ($job) => $job->task_code->value);
+        $results = $jobs->filter(fn ($job) => in_array($job->status->value, ['proposed', 'abstained'], true))->map(fn ($job) => $job->output_payload)->all();
 
         return view('discuss::ai', compact('id', 'source', 'jobs', 'results'));
     }
 
-    public function run(int $id)
+    public function run(Request $request, int $id)
     {
-        $this->assistant->enqueue($id, auth()->id());
+        $thread = $this->thread($request);
+        $this->assistant->enqueue($id, auth()->id(), $thread);
 
-        return redirect('/modules/discuss/ai/'.$id);
+        return redirect('/modules/discuss/ai/'.$id.($thread ? '?thread='.$thread : ''));
     }
 
     public function review(Request $request, int $id)
@@ -75,8 +84,9 @@ TEXT;
             'job' => 'required|integer|min:1', 'decision' => 'required|in:accepted,rejected',
             'reason' => 'nullable|string|max:255', 'draft' => 'nullable|integer|min:1',
         ]);
-        $this->assistant->review($id, auth()->id(), $data);
+        $thread = $this->thread($request);
+        $this->assistant->review($id, auth()->id(), $data + ['thread' => $thread]);
 
-        return redirect('/modules/discuss/ai/'.$id);
+        return redirect('/modules/discuss/ai/'.$id.($thread ? '?thread='.$thread : ''));
     }
 }

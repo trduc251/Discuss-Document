@@ -1,4 +1,5 @@
 <aside class="dsc-sidebar" id="dsc-sidebar" aria-label="Điều hướng kênh">
+  <button type="button" class="quiet dsc-only-mobile" data-dismiss-pane="dsc-sidebar">Đóng danh sách kênh ×</button>
   <div class="row">
     <input type="search" id="dsc-quick-filter" class="grow" placeholder="Tìm nhanh kênh (Ctrl+K)" aria-label="Tìm nhanh kênh">
     <button type="button" class="primary" id="btn-open-create-channel" title="Tạo kênh mới">＋</button>
@@ -11,7 +12,7 @@
   <a class="dsc-item {{ ($scope ?? 'channel') === 'notifications' ? 'on' : '' }}" href="?scope=notifications">
     <span class="dsc-icon">!</span>
     <span class="dsc-label">Thông báo</span>
-    @if(($unreadTotal ?? 0) > 0)<span class="count" id="sidebar-unread-total">{{ $unreadTotal }}</span>@endif
+    <span class="count" id="sidebar-unread-total" @if(!$unreadTotal) hidden @endif>{{ $unreadTotal }}</span>
   </a>
 
   <div class="dsc-sec-head">
@@ -54,9 +55,12 @@
   </div>
   @forelse($directChannels ?? [] as $c)
     @php($dmName = $dmDisplayNames[$c->id] ?? $c->name)
+    @php($peerIsOnline = !empty($dmPeerOnline[$c->id]))
     <a class="dsc-item {{ ($scope ?? 'channel') !== 'notifications' && $channel?->id == $c->id ? 'on' : '' }}"
-       href="?channel={{ $c->id }}" data-channel-item data-channel-name="{{ $dmName }}">
-      <span class="dsc-icon">@</span>
+       href="?channel={{ $c->id }}" data-channel-item data-channel-name="{{ $dmName }}" data-dm-channel-id="{{ $c->id }}">
+      <span class="dsc-icon dsc-dm-avatar">
+        @<span class="dsc-presence-dot {{ $peerIsOnline ? 'online' : '' }}" title="{{ $peerIsOnline ? 'Trực tuyến' : 'Ngoại tuyến' }}"></span>
+      </span>
       <span class="dsc-label">{{ $dmName }}</span>
       @if(in_array($c->id, $mutedChannels ?? [], true))<small>Tắt nhắc</small>@endif
       @if(isset($unread[$c->id]))<span class="count">{{ $unread[$c->id] }}</span>@endif
@@ -66,8 +70,9 @@
   @endforelse
 
   <hr>
+  <button type="button" class="dsc-item quiet" id="btn-open-deleted-channels" style="width:100%;justify-content:flex-start"><span class="dsc-icon">↺</span><span class="dsc-label">Kênh đã xóa / Khôi phục</span></button>
   <details @if(!$channel) open @endif>
-    <summary>＋ Tạo kênh nhanh</summary>
+    <summary>Tạo kênh nhanh</summary>
     <form action="/modules/discuss/channels" method="post" class="stack">@csrf
       <input name="name" required maxlength="160" placeholder="Tên kênh" aria-label="Tên kênh">
       <textarea name="purpose" maxlength="500" placeholder="Mục đích (tùy chọn)" aria-label="Mục đích"></textarea>

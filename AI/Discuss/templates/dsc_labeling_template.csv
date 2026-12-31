@@ -1,0 +1,2 @@
+thread_id,message_id,author_id,reply_to_id,sent_at,body,annotator_1_label,annotator_2_label,adjudicated_label,source,license
+th_001,1,1,,2026-12-31T09:00:00+07:00,"[Thay tin nhắn thật đã ẩn danh, xóa PII]",context,context,context,internal_anonymized,consent_approved

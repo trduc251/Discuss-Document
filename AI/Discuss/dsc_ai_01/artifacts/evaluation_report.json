@@ -1,0 +1,346 @@
+{
+  "task_code": "DSC-AI-01",
+  "model_version": "dsc-ai-01-softmax-salience-v2.0",
+  "test_threads": 109,
+  "beats_strongest_baseline": true,
+  "results": {
+    "learned_model": {
+      "macro_f1": 0.9896,
+      "accuracy": 0.9864,
+      "accuracy_ci95": [
+        0.9729,
+        0.9973
+      ],
+      "ece": 0.0244,
+      "per_class_f1": {
+        "decision": 1.0,
+        "disagreement": 1.0,
+        "revision": 1.0,
+        "context": 0.9735,
+        "noise": 0.9744
+      },
+      "slice_accuracy": {
+        "combined_hard": 1.0,
+        "multi_topic": 1.0,
+        "negation": 1.0,
+        "no_answer": 0.8864,
+        "retracted": 1.0,
+        "revision": 1.0,
+        "sarcasm": 1.0,
+        "standard": 1.0
+      },
+      "total_messages": 369,
+      "errors_sample": [
+        {
+          "kind": "error",
+          "thread_id": "DSC1-TE-0639",
+          "slice": "no_answer",
+          "text": "chúc anh em làm việc năng suất nha",
+          "gold": "noise",
+          "pred": "context",
+          "confidence": 0.6396,
+          "reason": "hard_slice:no_answer"
+        },
+        {
+          "kind": "error",
+          "thread_id": "DSC1-TE-0685",
+          "slice": "no_answer",
+          "text": "chúc anh em làm việc năng suất nha",
+          "gold": "noise",
+          "pred": "context",
+          "confidence": 0.6396,
+          "reason": "hard_slice:no_answer"
+        },
+        {
+          "kind": "error",
+          "thread_id": "DSC1-TE-0713",
+          "slice": "no_answer",
+          "text": "chúc anh em làm việc năng suất nha",
+          "gold": "noise",
+          "pred": "context",
+          "confidence": 0.6396,
+          "reason": "hard_slice:no_answer"
+        },
+        {
+          "kind": "error",
+          "thread_id": "DSC1-TE-0716",
+          "slice": "no_answer",
+          "text": "chúc anh em làm việc năng suất nha",
+          "gold": "noise",
+          "pred": "context",
+          "confidence": 0.6396,
+          "reason": "hard_slice:no_answer"
+        },
+        {
+          "kind": "error",
+          "thread_id": "DSC1-TE-0718",
+          "slice": "no_answer",
+          "text": "chúc anh em làm việc năng suất nha",
+          "gold": "noise",
+          "pred": "context",
+          "confidence": 0.6396,
+          "reason": "hard_slice:no_answer"
+        },
+        {
+          "kind": "borderline",
+          "thread_id": "DSC1-TE-0612",
+          "slice": "multi_topic",
+          "text": "Có chắc quy chế chia sẻ ngoài đáp ứng được tải giờ cao điểm ko?",
+          "gold": "disagreement",
+          "pred": "disagreement",
+          "confidence": 0.6427,
+          "reason": "lowest_margin_correct"
+        },
+        {
+          "kind": "borderline",
+          "thread_id": "DSC1-TE-0643",
+          "slice": "standard",
+          "text": "huy lich hệ thống gửi thông báo sang nay, chuyen qua thu bay nha",
+          "gold": "revision",
+          "pred": "revision",
+          "confidence": 0.7084,
+          "reason": "lowest_margin_correct"
+        },
+        {
+          "kind": "borderline",
+          "thread_id": "DSC1-TE-0676",
+          "slice": "standard",
+          "text": "huy lich hệ thống gửi thông báo sang nay, chuyen qua thu bay nha",
+          "gold": "revision",
+          "pred": "revision",
+          "confidence": 0.7084,
+          "reason": "lowest_margin_correct"
+        },
+        {
+          "kind": "borderline",
+          "thread_id": "DSC1-TE-0699",
+          "slice": "standard",
+          "text": "huy lich hệ thống gửi thông báo sang nay, chuyen qua thu bay nha",
+          "gold": "revision",
+          "pred": "revision",
+          "confidence": 0.7084,
+          "reason": "lowest_margin_correct"
+        },
+        {
+          "kind": "borderline",
+          "thread_id": "DSC1-TE-0703",
+          "slice": "revision",
+          "text": "huy lich hệ thống gửi thông báo sang nay, chuyen qua thu bay nha",
+          "gold": "revision",
+          "pred": "revision",
+          "confidence": 0.7084,
+          "reason": "lowest_margin_correct"
+        },
+        {
+          "kind": "borderline",
+          "thread_id": "DSC1-TE-0717",
+          "slice": "combined_hard",
+          "text": "huy lich hệ thống gửi thông báo sang nay, chuyen qua thu bay nha",
+          "gold": "revision",
+          "pred": "revision",
+          "confidence": 0.7084,
+          "reason": "lowest_margin_correct"
+        },
+        {
+          "kind": "borderline",
+          "thread_id": "DSC1-TE-0622",
+          "slice": "combined_hard",
+          "text": "huy lich kết nối kho vận sang nay, chuyen qua thu bay nha",
+          "gold": "revision",
+          "pred": "revision",
+          "confidence": 0.7771,
+          "reason": "lowest_margin_correct"
+        },
+        {
+          "kind": "borderline",
+          "thread_id": "DSC1-TE-0706",
+          "slice": "revision",
+          "text": "huy lich kết nối kho vận sang nay, chuyen qua thu bay nha",
+          "gold": "revision",
+          "pred": "revision",
+          "confidence": 0.7771,
+          "reason": "lowest_margin_correct"
+        },
+        {
+          "kind": "borderline",
+          "thread_id": "DSC1-TE-0702",
+          "slice": "multi_topic",
+          "text": "Có chắc cảnh báo hết dung lượng đáp ứng được tải giờ cao điểm không?",
+          "gold": "disagreement",
+          "pred": "disagreement",
+          "confidence": 0.7837,
+          "reason": "lowest_margin_correct"
+        },
+        {
+          "kind": "borderline",
+          "thread_id": "DSC1-TE-0675",
+          "slice": "sarcasm",
+          "text": "chúc anh em làm việc năng suất nha",
+          "gold": "noise",
+          "pred": "noise",
+          "confidence": 0.8092,
+          "reason": "lowest_margin_correct"
+        },
+        {
+          "kind": "borderline",
+          "thread_id": "DSC1-TE-0704",
+          "slice": "sarcasm",
+          "text": "chúc anh em làm việc năng suất nha",
+          "gold": "noise",
+          "pred": "noise",
+          "confidence": 0.8092,
+          "reason": "lowest_margin_correct"
+        },
+        {
+          "kind": "borderline",
+          "thread_id": "DSC1-TE-0629",
+          "slice": "combined_hard",
+          "text": "huy lich cảnh báo hết dung lượng sang nay, chuyen qua thu bay nha",
+          "gold": "revision",
+          "pred": "revision",
+          "confidence": 0.8498,
+          "reason": "lowest_margin_correct"
+        },
+        {
+          "kind": "borderline",
+          "thread_id": "DSC1-TE-0651",
+          "slice": "revision",
+          "text": "huy lich cảnh báo hết dung lượng sang nay, chuyen qua thu bay nha",
+          "gold": "revision",
+          "pred": "revision",
+          "confidence": 0.8498,
+          "reason": "lowest_margin_correct"
+        },
+        {
+          "kind": "borderline",
+          "thread_id": "DSC1-TE-0661",
+          "slice": "revision",
+          "text": "huy lich cảnh báo hết dung lượng sang nay, chuyen qua thu bay nha",
+          "gold": "revision",
+          "pred": "revision",
+          "confidence": 0.8498,
+          "reason": "lowest_margin_correct"
+        },
+        {
+          "kind": "borderline",
+          "thread_id": "DSC1-TE-0683",
+          "slice": "standard",
+          "text": "huy lich cảnh báo hết dung lượng sang nay, chuyen qua thu bay nha",
+          "gold": "revision",
+          "pred": "revision",
+          "confidence": 0.8498,
+          "reason": "lowest_margin_correct"
+        }
+      ]
+    },
+    "baseline_lead_last": {
+      "macro_f1": 0.3462,
+      "accuracy": 0.5014,
+      "accuracy_ci95": [
+        0.4499,
+        0.5528
+      ],
+      "ece": 0.023,
+      "per_class_f1": {
+        "decision": 0.2979,
+        "disagreement": 0.0,
+        "revision": 0.0,
+        "context": 0.9154,
+        "noise": 0.5179
+      },
+      "slice_accuracy": {
+        "combined_hard": 0.3125,
+        "multi_topic": 0.4286,
+        "negation": 0.7174,
+        "no_answer": 0.2273,
+        "retracted": 1.0,
+        "revision": 0.4222,
+        "sarcasm": 0.7222,
+        "standard": 0.4526
+      },
+      "total_messages": 369
+    },
+    "baseline_lexrank_tfidf": {
+      "macro_f1": 0.4155,
+      "accuracy": 0.4932,
+      "accuracy_ci95": [
+        0.4417,
+        0.5474
+      ],
+      "ece": 0.2243,
+      "per_class_f1": {
+        "decision": 0.6723,
+        "disagreement": 0.9091,
+        "revision": 0.0,
+        "context": 0.496,
+        "noise": 0.0
+      },
+      "slice_accuracy": {
+        "combined_hard": 0.4792,
+        "multi_topic": 0.6786,
+        "negation": 0.6739,
+        "no_answer": 0.0,
+        "retracted": 0.6667,
+        "revision": 0.4,
+        "sarcasm": 0.5278,
+        "standard": 0.5684
+      },
+      "total_messages": 369
+    },
+    "ablation_no_discourse_polarity": {
+      "macro_f1": 0.9008,
+      "accuracy": 0.9187,
+      "accuracy_ci95": [
+        0.8916,
+        0.9485
+      ],
+      "ece": 0.0818,
+      "per_class_f1": {
+        "decision": 0.9405,
+        "disagreement": 0.72,
+        "revision": 0.9189,
+        "context": 1.0,
+        "noise": 0.9245
+      },
+      "slice_accuracy": {
+        "combined_hard": 0.8958,
+        "multi_topic": 0.8571,
+        "negation": 0.8478,
+        "no_answer": 1.0,
+        "retracted": 1.0,
+        "revision": 0.9778,
+        "sarcasm": 0.8333,
+        "standard": 0.9263
+      },
+      "total_messages": 369
+    },
+    "ablation_no_reply_graph": {
+      "macro_f1": 0.9917,
+      "accuracy": 0.9919,
+      "accuracy_ci95": [
+        0.981,
+        1.0
+      ],
+      "ece": 0.0402,
+      "per_class_f1": {
+        "decision": 1.0,
+        "disagreement": 0.9744,
+        "revision": 1.0,
+        "context": 0.984,
+        "noise": 1.0
+      },
+      "slice_accuracy": {
+        "combined_hard": 0.9792,
+        "multi_topic": 0.9643,
+        "negation": 0.9783,
+        "no_answer": 1.0,
+        "retracted": 1.0,
+        "revision": 1.0,
+        "sarcasm": 1.0,
+        "standard": 1.0
+      },
+      "total_messages": 369
+    }
+  },
+  "error_analysis_count": 20
+}

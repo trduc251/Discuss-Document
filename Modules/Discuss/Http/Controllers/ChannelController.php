@@ -127,6 +127,67 @@ final class ChannelController
         return response()->json(['channel' => $this->formatChannel($updated)]);
     }
 
+    public function deleted(Request $request): JsonResponse
+    {
+        $viewerId = (int) $request->user()->id;
+        $unit = $this->access->unitKeyFor($viewerId);
+        $rows = Channel::query()
+            ->where('owner_id', $viewerId)
+            ->whereNotNull('deleted_at')
+            ->when(
+                $unit === null,
+                fn ($q) => $q->whereNull('unit_key'),
+                fn ($q) => $q->where('unit_key', $unit)
+            )
+            ->orderByDesc('deleted_at')
+            ->limit(50)
+            ->get();
+
+        return response()->json([
+            'channels' => $rows->map(fn (Channel $c) => [
+                'id' => (int) $c->id,
+                'name' => (string) $c->name,
+                'visibility' => $c->visibility->value,
+                'deleted_at' => $c->deleted_at?->toIso8601String(),
+                'delete_reason' => $c->delete_reason,
+                'row_version' => (int) $c->row_version,
+            ])->values()->all(),
+        ]);
+    }
+
+    public function destroy(Request $request, int $id): JsonResponse
+    {
+        $data = $request->validate([
+            'row_version' => ['required', 'integer', 'min:1'],
+            'confirmed' => ['required', 'boolean'],
+            'reason' => ['required', 'string', 'max:255'],
+        ]);
+        $channel = Channel::query()->findOrFail($id);
+        $deleted = $this->channels->softDelete(
+            $channel,
+            $request->user(),
+            (int) $data['row_version'],
+            $request->boolean('confirmed'),
+            (string) $data['reason']
+        );
+
+        return response()->json([
+            'deleted' => true,
+            'channel' => $this->formatChannel($deleted),
+        ]);
+    }
+
+    public function restore(Request $request, int $id): JsonResponse
+    {
+        $channel = Channel::query()->findOrFail($id);
+        $restored = $this->channels->restore($channel, $request->user());
+
+        return response()->json([
+            'restored' => true,
+            'channel' => $this->formatChannel($restored),
+        ]);
+    }
+
     public function avatar(Request $request, int $id)
     {
         $channel = Channel::query()->findOrFail($id);

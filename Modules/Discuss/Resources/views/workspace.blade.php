@@ -11,10 +11,12 @@
 <header class="dsc-topbar">
   <div class="row">
     <button type="button" class="quiet dsc-only-mobile" id="dsc-toggle-sidebar" aria-label="Mở danh sách kênh">☰</button>
+    <button type="button" class="quiet" id="dsc-collapse-sidebar" title="Thu gọn / mở rộng thanh bên" aria-label="Thu gọn thanh bên">◧</button>
     <a class="dsc-brand" href="/modules/discuss"><span class="dsc-mark">#</span>Discuss</a>
   </div>
   <nav class="dsc-topnav">
     <a href="/">Ứng dụng</a>
+    @can('access Documents')<a href="/modules/documents">Documents</a>@endcan
     <a href="/modules/discuss/examples">Bài mẫu</a>
     <button type="button" class="quiet" id="dsc-theme-toggle">☾ Tối</button>
     <span>{{ auth()->user()->email }}</span>
@@ -106,31 +108,20 @@
     'lastId' => ($messages ?? null) ? (int) ($messages->getCollection()->max('id') ?? 0) : 0,
     'oldestId' => ($messages ?? null) ? (int) ($messages->getCollection()->min('id') ?? 0) : 0,
     'aroundId' => $aroundId ?? null,
+    'liveView' => $scope === 'channel' && !$hasSearch && $messages?->onFirstPage(),
+    'revisionCursor' => $revisionCursor,
+    'maxFiles' => (int) config('discuss.upload.max_files'),
+    'maxFileKb' => (int) config('discuss.upload.max_kb'),
+    'allowThreadAnalysis' => app()->environment('local', 'testing') && $channel && !$channel->isDirect() && !$channel->archived_at,
     'realtimeDriver' => config('discuss.realtime.driver', 'polling'),
     'pollMinMs' => (int) config('discuss.poll.min_ms', 2500),
     'pollMaxMs' => (int) config('discuss.poll.max_ms', 15000),
     'members' => $members ?? [],
     'membersList' => $clientMembers,
+    'allowedReactions' => $allowedReactions ?? [],
+    'onlineUserIds' => $onlineUserIds ?? [],
+    'pinnedCount' => $pinnedCount ?? 0,
 ], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!}</script>
-<script>
-(() => {
-  const reply = document.getElementById('reply');
-  const cancel = document.getElementById('cancel');
-  if (!reply || !cancel) return;
-  document.querySelectorAll('[data-reply]').forEach((el) => {
-    el.addEventListener('click', () => {
-      reply.value = el.dataset.reply;
-      cancel.hidden = false;
-      cancel.textContent = 'Trả lời ' + el.dataset.name + ' ×';
-      document.getElementById('body')?.focus();
-    });
-  });
-  cancel.addEventListener('click', () => {
-    reply.value = '';
-    cancel.hidden = true;
-  });
-})();
-</script>
 <script type="module" src="/modules/discuss/assets/js/discuss-app.js"></script>
 </body>
 </html>

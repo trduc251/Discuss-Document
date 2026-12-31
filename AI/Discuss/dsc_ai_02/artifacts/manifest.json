@@ -1,0 +1,31 @@
+{
+  "task_code": "DSC-AI-02",
+  "dataset_version": "v2-template-disjoint",
+  "seed": 20261231,
+  "total_threads": 720,
+  "total_instances": 1775,
+  "classes": [
+    "none",
+    "proposed",
+    "agreed",
+    "cancelled",
+    "completed"
+  ],
+  "split_counts": {
+    "train": 503,
+    "val": 108,
+    "test": 109
+  },
+  "template_skeleton_overlap": 0,
+  "template_skeleton_overlap_ratio": 0.0,
+  "test_slices": {
+    "cancel": 10,
+    "combined_hard": 16,
+    "completed": 13,
+    "deadline_update": 16,
+    "negation_question": 16,
+    "no_action": 11,
+    "standard": 27
+  },
+  "source_note": "Strictly template-disjoint synthetic Vietnamese/English action extraction benchmark (offline, NOT real enterprise data per DATA-01)."
+}
