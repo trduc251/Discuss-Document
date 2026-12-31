@@ -46,3 +46,9 @@
 - Tạo 9 file cấu hình production độc lập tại `deploy/docker/` (`Dockerfile`, `compose.yaml`, `.dockerignore`, `.env.example`, `nginx/default.conf`, `php/php.ini`, `php/opcache.ini`, `scripts/backup.sh`, `scripts/restore.sh`) — không đụng `PrivateCore/Runtime/docker-compose.yml`.
 - Tích hợp Nginx + PHP 8.4-FPM + OPcache + PostgreSQL 16 + MySQL 8 profile + Redis + Queue Worker + Reverb profile + mạng `erp_ai_internal` (`internal: true`) + healthchecks + JSON log rotation + HTTPS template (`SESSION_SECURE_COOKIE=true`).
 - Kiểm tra tĩnh 6/6 PASS (`YAML/NGINX/INI/ENV_EXAMPLE/SCRIPTS`); ghi nhận trung thực runtime Docker chưa cài trên Windows (`🔒 BLOCKED`) trong `reports/final-upgrade/DEPLOYMENT_REPORT.md`.
+
+## Giai đoạn 6 — Hiệu năng & Load Test Cô lập (2026-12-31)
+- Phát hiện và sửa lỗi N+1 thực tế trong `Modules/Discuss/Services/MessageService.php::formatCollection()` (`loadMissing('attachments')`): giảm số queries ở `1/50/200` tin nhắn từ `6/55/205` xuống **`6/6/6`** (**34.2×** ở 200 tin nhắn).
+- Xác nhận Documents eager loading + quota đạt **O(1)** (`7/7/7` queries cho `1/20/50` tài liệu, paginate 25).
+- Load test cô lập (`127.0.0.1:8091`, SQLite clone, `i5-12450H` / `15.7 GB RAM`, `php -S` đơn tiến trình): `10 CCU` (`5.40 rps`, P95 `1,924.5ms`, err `0%`), `25 CCU` (`5.30 rps`, P95 `4,497.0ms`, err `0%`), `50 CCU` (`5.92 rps`, P95 `8,070.4ms`, err `0%`), `100 CCU` (`6.64 rps`, P95 `14,969.2ms`, err `5.0%` timeout 15s). Ghi rõ `100 CCU < 5s` production remains `⚪ UNVERIFIED`.
+- Kiểm chứng hồi quy: `discuss_delivery` **PASS 62**, `discuss_mf02_messaging` **PASS 39**.

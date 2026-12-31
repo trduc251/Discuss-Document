@@ -237,6 +237,9 @@ final class MessageService
             ->pluck('name', 'id')->all();
         $memberRows = array_keys($userNames);
 
+        if (method_exists($messages, 'loadMissing')) {
+            $messages->loadMissing('attachments');
+        }
         $attIds = $messages->flatMap(fn (Message $m) => $m->attachments->pluck('id'))->all();
         $revokedIds = $attIds !== []
             ? DB::table('dsc_attachment_revocations')
