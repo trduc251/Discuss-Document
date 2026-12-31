@@ -52,3 +52,9 @@
 - Xác nhận Documents eager loading + quota đạt **O(1)** (`7/7/7` queries cho `1/20/50` tài liệu, paginate 25).
 - Load test cô lập (`127.0.0.1:8091`, SQLite clone, `i5-12450H` / `15.7 GB RAM`, `php -S` đơn tiến trình): `10 CCU` (`5.40 rps`, P95 `1,924.5ms`, err `0%`), `25 CCU` (`5.30 rps`, P95 `4,497.0ms`, err `0%`), `50 CCU` (`5.92 rps`, P95 `8,070.4ms`, err `0%`), `100 CCU` (`6.64 rps`, P95 `14,969.2ms`, err `5.0%` timeout 15s). Ghi rõ `100 CCU < 5s` production remains `⚪ UNVERIFIED`.
 - Kiểm chứng hồi quy: `discuss_delivery` **PASS 62**, `discuss_mf02_messaging` **PASS 39**.
+
+## Giai đoạn 8 — Kiểm thử Toàn diện & E2E 5 Viewport (2026-12-31)
+- Tạo 3 suite kiểm thử mới: `tests/documents_final_upgrade.php` (**PASS 59**), `tests/discuss_final_upgrade.php` (**PASS 35**), `tests/js/discuss-upgrade.test.mjs` (**3 tests mới**).
+- Cập nhật assert `model_version` `v1.0 → v2.0` trong `tests/discuss_ai_model.php` (**PASS 26**).
+- Full regression: `php -l` **183/183 (0 lỗi)**, `sync-erp.php --check` **0 diffs/0 xung đột**, **22/22 PHP suites PASS** (14 Discuss + 8 Documents/Core gồm `tests/sync.php`), JS **19/19 PASS**, Python AI **`64/64 + 64/64` PASS**.
+- Headless Chrome CDP E2E (clone SQLite cổng `8092`, 4 tài khoản × 5 viewports `360/390/768/1366/1920`): **`20/20` checks PASS, `0` overflowX, `0` console errors, `0` page errors**, `11` ảnh PNG minh chứng tại `reports/final-upgrade/screenshots/`, xác nhận `hasQuota=true, hasAdvFilter=true, hasScripts=0, hasSvgs=0` và sửa dứt điểm BUG-12.

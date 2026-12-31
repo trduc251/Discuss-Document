@@ -8,6 +8,6 @@
 - [x] **Giai đoạn 5:** Rà soát bảo mật & database (`up -> down -> up`, XSS/SQLi/boundary/secrets, `SECURITY_REPORT.md`)
 - [x] **Giai đoạn 6:** Kiểm tra hiệu năng O(1) SQL + load test cô lập 10→25→50→100 CCU (`PERFORMANCE_REPORT.md`)
 - [x] **Giai đoạn 7:** Bộ cấu hình Docker Compose production (`deploy/docker/`, `DEPLOYMENT_REPORT.md`)
-- [ ] **Giai đoạn 8:** Kiểm thử toàn diện (PHP suites + new suites + JS + Python AI + Chrome CDP 5 viewports & 4 tài khoản, `TEST_REPORT.md`)
-- [ ] **Giai đoạn 9:** Bộ tài liệu bảo vệ tiếng Việt (Thesis docs Discuss/Documents, Demo scripts, Q&A 20+/module, Installation & Troubleshooting)
+- [x] **Giai đoạn 8:** Kiểm thử toàn diện (PHP suites + new suites + JS + Python AI + Chrome CDP 5 viewports & 4 tài khoản, `TEST_REPORT.md`)
+- [x] **Giai đoạn 9:** Bộ tài liệu bảo vệ tiếng Việt (Thesis docs Discuss/Documents, Demo scripts, Q&A 20+/module, Installation & Troubleshooting)
 - [ ] **Giai đoạn 10:** Kiểm toán lại độc lập + hoàn thiện 11 báo cáo cuối cùng + khởi động/kiểm chứng `localhost:8080`

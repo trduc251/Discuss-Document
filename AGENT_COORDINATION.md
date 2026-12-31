@@ -3,8 +3,8 @@
 - **Repository chính thức:** `C:\workspace\ERP-Local\Discuss-Document`
 - **Runtime dùng chung:** `C:\workspace\ERP-Local\PrivateCore\Runtime`
 - **Nhánh Git đang làm việc:** `upgrade/final-completion` (tạo từ `integration/fullstack-upgrade @ 795b5a9`)
-- **Commit HEAD gần nhất (trước khi cập nhật):** `094d116` (Stage 7 Docker package xong; chuẩn bị commit Stage 6 Performance)
-- **Cập nhật lần cuối:** 2026-12-31 (sau khi hoàn tất Giai đoạn 6 — Hiệu năng & Load Test cô lập)
+- **Commit HEAD gần nhất (trước khi cập nhật):** `cb83fd3` (Stage 6 Performance xong; chuẩn bị commit Stage 8 & 9)
+- **Cập nhật lần cuối:** 2026-12-31 (sau khi hoàn tất Giai đoạn 8 & Giai đoạn 9)
 - **Thư mục sao lưu an toàn (ngoài Git):** `C:\workspace\ERP-Local\backup-final-upgrade-20261231\` (`env.bak`, `database.sqlite`, `ai-checkpoints-v1/`)
 
 > **Quy tắc phối hợp bắt buộc cho mọi Agent:**
@@ -54,7 +54,7 @@
 
 ## 2. Những công việc đang thực hiện (Antigravity)
 
-- **Giai đoạn 8 — Kiểm thử toàn diện & E2E 5 viewport:** Viết 2 PHP suites mới (`documents_final_upgrade.php`, `discuss_final_upgrade.php`) + `tests/js/discuss-upgrade.test.mjs`, chạy full regression (php -l, sync --check, 23 PHP suites, JS, 2 Python AI suites), Chrome CDP E2E trên `360/390/768/1366/1920` × 4 tài khoản, xuất `TEST_REPORT.md`.
+- **Giai đoạn 10 — Kiểm toán lại độc lập, 11 báo cáo cuối cùng & khởi động `localhost:8080`:** Tổng hợp `FINAL_REPORT.md`, `DISCUSS_FINAL_REPORT.md`, `DOCUMENTS_FINAL_REPORT.md`, `REMAINING_TASKS.md`, `DEMO_CHECKLIST.md`, `AGENT_HANDOFF.md`, commit cuối và bật `serve-erp.php` live.
 
 ---
 
@@ -65,8 +65,8 @@
 - [x] **Giai đoạn 5:** Rà soát bảo mật & database (`up → down → up`, XSS/SQLi/boundary/secrets/SQL portability, `SECURITY_REPORT.md`)
 - [x] **Giai đoạn 6:** Kiểm tra hiệu năng O(1) SQL + load test cô lập 10→25→50→100 CCU (`PERFORMANCE_REPORT.md`)
 - [x] **Giai đoạn 7:** Bộ cấu hình Docker Compose production (`deploy/docker/`, `DEPLOYMENT_REPORT.md`)
-- [ ] **Giai đoạn 8:** Kiểm thử toàn diện (tất cả 21 + 2 PHP suites mới, JS tests, Python AI, Chrome CDP E2E 5 viewports `360/390/768/1366/1920` × 4 tài khoản, `TEST_REPORT.md`)
-- [ ] **Giai đoạn 9:** Bộ tài liệu bảo vệ tiếng Việt (`DISCUSS_THESIS_DOC.md`, `DOCUMENTS_THESIS_DOC.md`, demo scripts 7–10 phút, Q&A ≥20 câu/đồ án, `INSTALLATION_GUIDE.md`, `TROUBLESHOOTING.md`)
+- [x] **Giai đoạn 8:** Kiểm thử toàn diện (tất cả 22 runnable PHP suites, 19 JS tests, 64+64 Python AI, Chrome CDP E2E 5 viewports `360/390/768/1366/1920` × 4 tài khoản, `TEST_REPORT.md`)
+- [x] **Giai đoạn 9:** Bộ tài liệu bảo vệ tiếng Việt (`DISCUSS_THESIS_DOC.md`, `DOCUMENTS_THESIS_DOC.md`, demo scripts 7–10 phút, Q&A ≥20 câu/đồ án, `INSTALLATION_GUIDE.md`, `TROUBLESHOOTING.md`)
 - [ ] **Giai đoạn 10:** Kiểm toán lại độc lập + hoàn thiện 11 báo cáo cuối + khởi động & kiểm chứng `localhost:8080` + worker
 
 ---
@@ -83,7 +83,7 @@
 | `reports/independent-audit-20261231/**` | 📖 **READ-ONLY** | Mốc kiểm toán cũ, không sửa/xóa |
 | `reports/final-upgrade/{IMPLEMENTATION_PLAN,TASK_CHECKLIST,BASELINE_REPORT,CHANGELOG,BLOCKERS,DEMO_DATA_CLEANUP_PROPOSAL,AI_*}.md` | 🔒 **Antigravity quản lý** | Chỉ đọc để lấy số liệu thật |
 | `deploy/docker/**`, `reports/final-upgrade/DEPLOYMENT_REPORT.md` | ✅ **HOÀN TẤT (Antigravity GĐ 7)** | Đã tạo & xác minh tĩnh 9 file (runtime Docker `🔒 BLOCKED`) |
-| `reports/final-upgrade/docs/**`, `DEMO_SCRIPT_*.md`, `PRESENTATION_QA.md`, `INSTALLATION_GUIDE.md`, `TROUBLESHOOTING.md` | 🟢 **MỞ — Giao được cho Codex (Track C2)** | Zero overlap với Antigravity |
+| `reports/final-upgrade/docs/**`, `DEMO_SCRIPT_*.md`, `PRESENTATION_QA.md`, `INSTALLATION_GUIDE.md`, `TROUBLESHOOTING.md` | ✅ **HOÀN TẤT (Antigravity GĐ 9)** | Đã tạo đủ bộ tài liệu tiếng Việt bám mã nguồn thật & kết quả GĐ 8 |
 | `tools/load_test_isolated.py`, `tools/check_sql_portability.py` | 🟢 **MỞ — Giao được cho Codex (Track C3)** | Zero overlap với Antigravity |
 
 ---
@@ -93,7 +93,7 @@
 | Track | Phạm vi file ĐỘC LẬP (zero conflict) | Mô tả nhiệm vụ | Trạng thái |
 | :---: | --- | --- | :---: |
 | **C1 — DevOps Docker** | `deploy/docker/{Dockerfile,compose.yaml,.dockerignore,.env.example,nginx/default.conf,php/php.ini,php/opcache.ini,scripts/backup.sh,scripts/restore.sh}` + `reports/final-upgrade/DEPLOYMENT_REPORT.md` | Tạo bộ Docker Compose production (Nginx + PHP 8.4-FPM + OPcache + PostgreSQL 16 + MySQL 8 profile + Redis + queue-worker + Reverb profile + internal egress-deny AI network + healthcheck + JSON log rotation + HTTPS template + `SESSION_SECURE_COOKIE=true`). Ghi rõ runtime Docker chưa cài trên máy Windows (`🔒 BLOCKED`). | ✅ Antigravity hoàn tất GĐ 7 |
-| **C2 — Tài liệu bảo vệ tiếng Việt** | `reports/final-upgrade/docs/{DISCUSS_THESIS_DOC,DOCUMENTS_THESIS_DOC}.md`, `reports/final-upgrade/{DEMO_SCRIPT_DISCUSS,DEMO_SCRIPT_DOCUMENTS,PRESENTATION_QA,INSTALLATION_GUIDE,TROUBLESHOOTING}.md` | Viết tài liệu đồ án đại học tiếng Việt đủ 20 mục + Mermaid (Use Case, ERD, Sequence), kịch bản demo 7–10 phút/đồ án, ≥20 câu hỏi phản biện/đồ án bám mã nguồn thật (`Modules/Discuss`, `Modules/Documents`, `AI/`). Để marker `[UPDATE_AFTER_STAGE_8]` cho số liệu test cuối nếu viết trước khi Giai đoạn 8 xong. | ⚪ Chưa nhận |
+| **C2 — Tài liệu bảo vệ tiếng Việt** | `reports/final-upgrade/docs/{DISCUSS_THESIS_DOC,DOCUMENTS_THESIS_DOC}.md`, `reports/final-upgrade/{DEMO_SCRIPT_DISCUSS,DEMO_SCRIPT_DOCUMENTS,PRESENTATION_QA,INSTALLATION_GUIDE,TROUBLESHOOTING}.md` | Viết tài liệu đồ án đại học tiếng Việt đủ 20 mục + Mermaid (Use Case, ERD, Sequence), kịch bản demo 7–10 phút/đồ án, ≥20 câu hỏi phản biện/đồ án bám mã nguồn thật (`Modules/Discuss`, `Modules/Documents`, `AI/`). Để marker `[UPDATE_AFTER_STAGE_8]` cho số liệu test cuối nếu viết trước khi Giai đoạn 8 xong. | ✅ Antigravity hoàn tất GĐ 9 |
 | **C3 — Công cụ hiệu năng & DB portability** | `tools/load_test_isolated.py`, `tools/check_sql_portability.py` | Viết script load test cô lập Python stdlib (clone SQLite, cổng `8091`, 10/25/50/100 CCU, đo throughput/P50/P95/P99/error rate/CPU/RAM, tự dừng & xóa clone) và script kiểm tra tĩnh tương thích migration/raw SQL trên SQLite/MySQL/PostgreSQL/SQL Server. **Không** đặt script mạng vào `AI/`. | 🟡 Codex đang làm · feat/agent02-isolated-checks |
 
 *Khi Codex nhận Track nào, vui lòng cập nhật cột Trạng thái thành `🟡 Codex đang làm` và không chạm vào file ngoài Track đã nhận.*
@@ -125,7 +125,8 @@
   - `71cdf79` — `feat(stage-4): Documents storage quota, freeform tags, advanced filters, password share links, bulk actions, PDF FlateDecode, and mobile wrap fix`
   - `82dd216` — `docs(stage-5): Security & DB audit report, verified migrations and rollback`
   - `094d116` — `feat(stage-7): Docker production compose package and DEPLOYMENT_REPORT.md`
-  - *(commit hiện tại)* — `perf(stage-6): fix Discuss formatCollection N+1, verify O(1) SQL and isolated load test`
+  - `cb83fd3` — `perf(stage-6): fix Discuss formatCollection N+1, verify O(1) SQL and isolated load test`
+  - *(commit hiện tại)* — `test+docs(stage-8-9): upgrade test suites, 5-viewport E2E report, screenshots, and Vietnamese defense docs`
 - **Uncommitted có chủ đích:** `reports/independent-audit-20261231/` (giữ nguyên làm mốc tham chiếu chỉ đọc).
 
 ---

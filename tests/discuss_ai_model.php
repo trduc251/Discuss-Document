@@ -40,13 +40,13 @@ $summary = AiJob::where('task_code', 'DSC-AI-01')->firstOrFail();
 $action = AiJob::where('task_code', 'DSC-AI-02')->firstOrFail();
 
 check($summary->status->value === 'proposed', 'DSC-AI-01 model returned proposed');
-check($summary->model_version === 'dsc-ai-01-softmax-salience-v1.0', 'DSC-AI-01 model_version tracked');
+check($summary->model_version === 'dsc-ai-01-softmax-salience-v2.0', 'DSC-AI-01 model_version tracked');
 check(strlen((string) $summary->checkpoint_sha256) === 64, 'DSC-AI-01 checkpoint_sha256 persisted');
 check($summary->confidence !== null && (float) $summary->confidence > 0.4, 'DSC-AI-01 calibrated confidence stored');
 check(collect($summary->output_payload['items'] ?? [])->pluck('message_ids')->flatten()->contains($dec), 'DSC-AI-01 cites decision message');
 
 check($action->status->value === 'proposed', 'DSC-AI-02 model returned proposed');
-check($action->model_version === 'dsc-ai-02-structured-action-v1.0', 'DSC-AI-02 model_version tracked');
+check($action->model_version === 'dsc-ai-02-structured-action-v2.0', 'DSC-AI-02 model_version tracked');
 check(strlen((string) $action->checkpoint_sha256) === 64, 'DSC-AI-02 checkpoint_sha256 persisted');
 
 $draft = AiActionDraft::where('ai_job_id', $action->id)->firstOrFail();
