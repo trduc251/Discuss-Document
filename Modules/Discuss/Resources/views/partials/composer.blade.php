@@ -3,6 +3,7 @@
     <a href="?channel={{ $channel->id }}" class="dsc-return-live">Về tin mới nhất để tiếp tục trò chuyện ↓</a>
   @else
   <div class="dsc-composer-wrap">
+    <div class="dsc-reply-chips" id="dsc-reply-suggestions" hidden aria-label="Gợi ý trả lời nhanh"></div>
     <div class="dsc-mention-pop" id="dsc-mention-pop" hidden role="listbox" aria-label="Gợi ý đề cập"></div>
     <form class="dsc-composer" id="dsc-composer-form" method="post" enctype="multipart/form-data" action="/modules/discuss/messages">@csrf
       <input type="hidden" name="channel" value="{{ $channel->id }}">
@@ -38,6 +39,7 @@
               <input type="number" min="1" name="document_version" placeholder="Phiên bản" aria-label="Phiên bản tài liệu" value="{{ old('document_version') }}">
             </div>
           </details>
+          <button type="button" class="dsc-tool-btn" id="btn-load-reply-suggestions" title="Gợi ý trả lời nhanh offline">✦ Gợi ý trả lời</button>
         </div>
         <button class="primary dsc-send-btn" type="submit">Gửi tin ↗</button>
       </div>

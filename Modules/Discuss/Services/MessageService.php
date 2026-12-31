@@ -7,6 +7,8 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Modules\Discuss\Enums\ChannelMemberRole;
 use Modules\Discuss\Enums\MessageStatus;
 use Modules\Discuss\Events\MessageCreated;
@@ -334,6 +336,135 @@ final class MessageService
         return $this->formatCollection($locked, $rows, $viewerId);
     }
 
+    /**
+     * Forwards a message to another channel where actor is an active member.
+     * Re-checks DocumentAccessContract and attachment revocations so ACLs are never widened.
+     */
+    public function forward(
+        Channel $sourceChannel,
+        Message $sourceMessage,
+        Channel $targetChannel,
+        User $actor,
+        ?string $note = null,
+        bool $includeAttachments = true,
+        ?string $clientReqId = null
+    ): Message {
+        $actorId = (int) $actor->id;
+        $reqId = $clientReqId && $clientReqId !== '' ? $clientReqId : Str::uuid()->toString();
+
+        return DB::transaction(function () use ($sourceChannel, $sourceMessage, $targetChannel, $actorId, $note, $includeAttachments, $reqId): Message {
+            $src = $this->access->requireActiveChannel((int) $sourceChannel->id, $actorId, false, true);
+            $dst = $this->access->requireActiveChannel((int) $targetChannel->id, $actorId, true, false);
+            $msg = $src->messages()->with('attachments')->findOrFail((int) $sourceMessage->id);
+            abort_if($msg->status === MessageStatus::Retracted, 409, 'Không thể chuyển tiếp tin nhắn đã thu hồi.');
+
+            $existing = $dst->messages()->where('author_id', $actorId)->where('client_req_id', $reqId)->first();
+            if ($existing) {
+                return $existing->load(['attachments', 'replyTo']);
+            }
+
+            $srcAuthor = User::query()->whereKey($msg->author_id)->value('name');
+            $authorLabel = $srcAuthor ? mb_substr((string) $srcAuthor, 0, 120) : 'Thành viên';
+            $cleanNote = trim((string) ($note ?? ''));
+            $forwardedBody = $cleanNote !== '' ? ($cleanNote."\n\n".$msg->body) : (string) $msg->body;
+            $forwardedBody = mb_substr($forwardedBody, 0, (int) config('discuss.message.max_length', 6000));
+
+            $attsToCopy = [];
+            if ($includeAttachments && $msg->attachments->isNotEmpty()) {
+                $contract = $this->attachments->documentAccess();
+                $localIds = $msg->attachments->where('source_type', 'local_upload')->pluck('id')->all();
+                $revokedIds = $localIds !== []
+                    ? DB::table('dsc_attachment_revocations')
+                        ->whereIn('attachment_id', $localIds)
+                        ->where('user_id', $actorId)
+                        ->whereNull('reinstated_at')
+                        ->pluck('attachment_id')
+                        ->map(fn ($id) => (int) $id)
+                        ->all()
+                    : [];
+                foreach ($msg->attachments as $att) {
+                    if ($att->source_type->value === 'documents_ref') {
+                        abort_unless(
+                            $contract && $contract->canDownloadVersion($actorId, (string) $att->ext_record_id, (int) $att->ext_version_id),
+                            403,
+                            'Bạn không có quyền chuyển tiếp tài liệu đính kèm này.'
+                        );
+                        $attsToCopy[] = ['type' => 'documents_ref', 'att' => $att];
+                    } else {
+                        abort_if(in_array((int) $att->id, $revokedIds, true), 403, 'Quyền truy cập tệp đính kèm đã bị thu hồi.');
+                        abort_unless($att->storage_path && Storage::disk('local')->exists($att->storage_path), 404, 'Không tìm thấy tệp đính kèm gốc.');
+                        $attsToCopy[] = ['type' => 'local_upload', 'att' => $att];
+                    }
+                }
+            }
+
+            $newMsg = $dst->messages()->forceCreate([
+                'author_id' => $actorId,
+                'client_req_id' => $reqId,
+                'request_fingerprint' => hash('sha256', json_encode(['forward', $src->id, $msg->id, $cleanNote, $includeAttachments], JSON_THROW_ON_ERROR)),
+                'body' => $forwardedBody,
+                'forwarded_from_message_id' => (int) $msg->id,
+                'forwarded_from_channel_id' => (int) $src->id,
+                'forwarded_from_author_name' => $authorLabel,
+                'status' => MessageStatus::Sent->value,
+                'edit_version' => 1,
+                'has_attachments' => $attsToCopy !== [],
+                'reply_count' => 0,
+                'sent_at' => now(),
+                'code' => bin2hex(random_bytes(16)),
+            ]);
+
+            foreach ($attsToCopy as $entry) {
+                $att = $entry['att'];
+                if ($entry['type'] === 'documents_ref') {
+                    $newMsg->attachments()->forceCreate([
+                        'channel_id' => (int) $dst->id,
+                        'source_type' => 'documents_ref',
+                        'original_name' => (string) $att->original_name,
+                        'ext_module' => 'Documents',
+                        'ext_record_id' => (string) $att->ext_record_id,
+                        'ext_version_id' => (int) $att->ext_version_id,
+                        'uploaded_by' => $actorId,
+                        'created_at' => now(),
+                    ]);
+                } else {
+                    $ext = pathinfo((string) $att->original_name, PATHINFO_EXTENSION);
+                    $newPath = 'discuss/attachments/'.Str::uuid()->toString().($ext ? '.'.$ext : '');
+                    Storage::disk('local')->copy($att->storage_path, $newPath);
+                    $newMsg->attachments()->forceCreate([
+                        'channel_id' => (int) $dst->id,
+                        'source_type' => 'local_upload',
+                        'storage_path' => $newPath,
+                        'original_name' => (string) $att->original_name,
+                        'mime_type' => (string) $att->mime_type,
+                        'size_bytes' => (int) $att->size_bytes,
+                        'sha256' => (string) $att->sha256,
+                        'uploaded_by' => $actorId,
+                        'created_at' => now(),
+                    ]);
+                }
+            }
+
+            $this->audit->log((int) $dst->id, 'message.forwarded', [
+                'message' => (int) $newMsg->id,
+                'source_channel_id' => (int) $src->id,
+                'source_message_id' => (int) $msg->id,
+                'attachments_count' => count($attsToCopy),
+            ], actorId: $actorId);
+
+            $dst->touch();
+            DB::table('dsc_channel_members')
+                ->where(['channel_id' => $dst->id, 'user_id' => $actorId, 'status' => 'active'])
+                ->update(['last_read_message_id' => (int) $newMsg->id]);
+
+            DB::afterCommit(static function () use ($dst, $newMsg): void {
+                event(new MessageCreated((int) $dst->id, (int) $newMsg->id, null));
+            });
+
+            return $newMsg->load(['attachments', 'replyTo']);
+        });
+    }
+
     private function formatSingle(
         Channel $channel,
         Message $m,
@@ -406,6 +537,11 @@ final class MessageService
             'pinned' => ! $isRetracted && $m->pinned_at !== null,
             'pinned_at' => ! $isRetracted ? $m->pinned_at?->toIso8601String() : null,
             'pinned_by_name' => (! $isRetracted && $m->pinned_by) ? (string) ($userNames[$m->pinned_by] ?? 'Thành viên') : null,
+            'forwarded_from' => (! $isRetracted && $m->forwarded_from_message_id) ? [
+                'message_id' => (int) $m->forwarded_from_message_id,
+                'channel_id' => (int) $m->forwarded_from_channel_id,
+                'author_name' => (string) ($m->forwarded_from_author_name ?? 'Thành viên'),
+            ] : null,
             'reactions' => $reactions,
             'sent_at' => $m->sent_at?->toIso8601String(),
             'updated_at' => $m->updated_at?->toIso8601String(),

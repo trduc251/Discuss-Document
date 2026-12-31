@@ -53,6 +53,9 @@
               </div>
             @endif
           @else
+            @if($m->forwarded_from_message_id)
+              <div class="hint dsc-forward-badge">↷ Chuyển tiếp từ {{ $m->forwarded_from_author_name ?: 'Thành viên' }}</div>
+            @endif
             @if($m->replyTo && $m->replyTo->channel_id == $m->channel_id)
               <blockquote data-parent-id="{{ $m->replyTo->id }}">↳ {{ $m->replyTo->status->value === 'retracted' ? 'Tin đã thu hồi' : Str::limit($m->replyTo->body, 160) }}</blockquote>
             @endif
@@ -142,6 +145,7 @@
                   <button class="quiet" type="button" data-toggle-pin="{{ $m->id }}">{{ $m->pinned_at ? 'Bỏ ghim' : 'Ghim' }}</button>
                 @endif
                 <button class="quiet" type="button" data-reply="{{ $m->id }}" data-name="{{ $who }}">Trả lời</button>
+                <button class="quiet" type="button" data-forward-msg="{{ $m->id }}">Chuyển tiếp</button>
                 <button class="quiet" type="button" data-open-thread="{{ $m->id }}">
                   {{ ($m->reply_count ?? 0) > 0 ? 'Luồng ('.$m->reply_count.')' : 'Mở luồng' }}
                 </button>

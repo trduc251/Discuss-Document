@@ -70,6 +70,7 @@
   @endforelse
 
   <hr>
+  <button type="button" class="dsc-item quiet" id="btn-open-deleted-channels" style="width:100%;justify-content:flex-start"><span class="dsc-icon">↺</span><span class="dsc-label">Kênh đã xóa / Khôi phục</span></button>
   <details @if(!$channel) open @endif>
     <summary>Tạo kênh nhanh</summary>
     <form action="/modules/discuss/channels" method="post" class="stack">@csrf

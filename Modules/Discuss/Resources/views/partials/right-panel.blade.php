@@ -42,7 +42,7 @@
     @endif
 
     @if(!empty($isOwner) && !$channel->isDirect())
-      <div class="panel">
+      <div class="panel stack">
         <form action="/modules/discuss/archive" method="post">@csrf
           <input type="hidden" name="channel" value="{{ $channel->id }}">
           <input type="hidden" name="row_version" value="{{ $channel->row_version }}">
@@ -50,6 +50,7 @@
             {{ $channel->archived_at ? 'Mở lại kênh' : 'Lưu trữ kênh' }}
           </button>
         </form>
+        <button type="button" class="quiet danger" id="btn-open-delete-channel" style="width:100%">Xóa mềm kênh (có khôi phục)</button>
       </div>
     @endif
 

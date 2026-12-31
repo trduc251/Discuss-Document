@@ -545,6 +545,9 @@ function boot(cfg) {
         el('button', { type: 'button', className: 'quiet', text: 'Lịch sử', onClick: () => openHistoryDrawer(m.id) }),
       ]));
     } else {
+      if (m.forwarded_from) {
+        content.appendChild(el('div', { className: 'hint dsc-forward-badge', text: '↷ Chuyển tiếp từ ' + (m.forwarded_from.author_name || 'Thành viên') }));
+      }
       if (m.reply_preview) {
         content.appendChild(el('blockquote', { dataset: { parentId: m.reply_preview.id }, text: '↳ ' + (m.reply_preview.author_name ? m.reply_preview.author_name + ': ' : '') + (m.reply_preview.body || '') }));
       }
@@ -586,6 +589,9 @@ function boot(cfg) {
         }));
       }
       if (!inThread) {
+        actions.appendChild(el('button', {
+          type: 'button', className: 'quiet', text: 'Chuyển tiếp', onClick: () => openForwardModal(m.id),
+        }));
         actions.appendChild(el('button', {
           type: 'button',
           className: 'quiet',
@@ -672,6 +678,9 @@ function boot(cfg) {
   });
   document.querySelectorAll('[data-open-thread]').forEach((b) => {
     b.addEventListener('click', () => openThread(Number(b.dataset.openThread)));
+  });
+  document.querySelectorAll('[data-forward-msg]').forEach((b) => {
+    b.addEventListener('click', () => openForwardModal(Number(b.dataset.forwardMsg)));
   });
   document.querySelectorAll('[data-open-history]').forEach((b) => {
     b.addEventListener('click', () => openHistoryDrawer(Number(b.dataset.openHistory)));
@@ -1463,6 +1472,115 @@ function boot(cfg) {
       if (!document.hidden) flushPending();
     });
   }
+
+  // Forward message, soft delete/restore channel, and offline reply suggestions
+  function openForwardModal(messageId) {
+    const inp = document.getElementById('forward-msg-id');
+    if (inp) inp.value = String(messageId);
+    const note = document.getElementById('forward-msg-note');
+    if (note) note.value = '';
+    openModal('modal-forward');
+  }
+
+  document.getElementById('form-forward-msg')?.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const messageId = Number(document.getElementById('forward-msg-id')?.value || 0);
+    const targetId = Number(document.getElementById('forward-target-channel')?.value || 0);
+    const note = document.getElementById('forward-msg-note')?.value || '';
+    const includeAtt = Boolean(document.getElementById('forward-include-att')?.checked);
+    if (!messageId || !targetId) return;
+    try {
+      const res = await apiJson('POST', '/modules/discuss/api/messages/' + messageId + '/forward', {
+        target_channel_id: targetId, note, include_attachments: includeAtt,
+      });
+      closeModal('modal-forward');
+      toast('Đã chuyển tiếp tin nhắn.', 'ok');
+      if (res?.message && targetId === channelId) upsertMessageNode(res.message);
+    } catch (err) {
+      toast(err.message || 'Không chuyển tiếp được tin nhắn.', 'error');
+    }
+  });
+
+  document.getElementById('btn-open-delete-channel')?.addEventListener('click', () => openModal('modal-delete-channel'));
+  document.getElementById('form-delete-channel')?.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    if (!channelId) return;
+    const reason = document.getElementById('delete-channel-reason')?.value || '';
+    const confirmed = Boolean(document.getElementById('delete-channel-confirm')?.checked);
+    try {
+      await apiJson('DELETE', '/modules/discuss/api/channels/' + channelId, {
+        row_version: rowVersion, confirmed, reason,
+      });
+      toast('Đã xóa mềm kênh.', 'ok');
+      location.href = '/modules/discuss';
+    } catch (err) {
+      toast(err.message || 'Không xóa được kênh.', 'error');
+    }
+  });
+
+  document.getElementById('btn-open-deleted-channels')?.addEventListener('click', async () => {
+    const box = document.getElementById('deleted-channels-list');
+    if (!box) return;
+    box.replaceChildren(el('p', { className: 'hint', text: 'Đang tải…' }));
+    openModal('modal-deleted-channels');
+    try {
+      const data = await apiJson('GET', '/modules/discuss/api/channels/deleted');
+      const items = Array.isArray(data?.channels) ? data.channels : [];
+      if (!items.length) {
+        box.replaceChildren(el('p', { className: 'hint', text: 'Bạn chưa có kênh nào đã xóa mềm.' }));
+        return;
+      }
+      box.replaceChildren(...items.map((c) => el('div', { className: 'panel spread', style: 'margin:0' }, [
+        el('div', {}, [
+          el('b', { text: '# ' + c.name }),
+          el('div', { className: 'hint', text: c.delete_reason || 'Không có lý do' }),
+        ]),
+        el('button', {
+          type: 'button',
+          className: 'primary',
+          text: 'Khôi phục',
+          onClick: async () => {
+            try {
+              await apiJson('POST', '/modules/discuss/api/channels/' + c.id + '/restore');
+              toast('Đã khôi phục kênh.', 'ok');
+              location.href = '/modules/discuss?channel=' + c.id;
+            } catch (err) {
+              toast(err.message || 'Không khôi phục được kênh.', 'error');
+            }
+          },
+        }),
+      ])));
+    } catch (err) {
+      box.replaceChildren(el('p', { className: 'danger', text: err.message || 'Lỗi tải danh sách kênh đã xóa.' }));
+    }
+  });
+
+  document.getElementById('btn-load-reply-suggestions')?.addEventListener('click', async () => {
+    const box = document.getElementById('dsc-reply-suggestions');
+    const ta = document.getElementById('body');
+    if (!box || !ta || !channelId) return;
+    try {
+      const data = await apiJson('GET', '/modules/discuss/api/channels/' + channelId + '/reply-suggestions');
+      const list = Array.isArray(data?.suggestions) ? data.suggestions : [];
+      if (!list.length) {
+        box.hidden = true;
+        return;
+      }
+      box.replaceChildren(...list.map((txt) => el('button', {
+        type: 'button',
+        className: 'dsc-reply-chip',
+        text: txt,
+        onClick: () => {
+          ta.value = txt;
+          ta.focus();
+          box.hidden = true;
+        },
+      })));
+      box.hidden = false;
+    } catch (err) {
+      toast(err.message || 'Không tải được gợi ý trả lời.', 'error');
+    }
+  });
 
   // Highlight deep-linked message (?around=ID or #mID)
   const anchor = /^#m([1-9][0-9]*)$/.exec(location.hash);

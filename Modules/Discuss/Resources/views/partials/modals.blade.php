@@ -149,3 +149,50 @@
     </div>
   </div>
 </div>
+
+<!-- Forward Message Modal -->
+<div class="dsc-backdrop" id="modal-forward" hidden>
+  <div class="dsc-modal" role="dialog" aria-modal="true" aria-labelledby="title-forward">
+    <div class="spread"><h2 id="title-forward">Chuyển tiếp tin nhắn</h2><button type="button" class="quiet" data-close="modal-forward">×</button></div>
+    <form id="form-forward-msg" class="stack">
+      <input type="hidden" id="forward-msg-id">
+      <label>Kênh đích
+        <select id="forward-target-channel" required>
+          @foreach(collect($publicChannels ?? [])->concat($privateChannels ?? [])->concat($directChannels ?? [])->whereNull('archived_at') as $tc)
+            <option value="{{ $tc->id }}">{{ $tc->isDirect() ? '@ '.($dmDisplayNames[$tc->id] ?? $tc->name) : '# '.$tc->name }}</option>
+          @endforeach
+        </select>
+      </label>
+      <label>Ghi chú kèm theo (tùy chọn)<input id="forward-msg-note" maxlength="500" placeholder="Thêm lời nhắn…"></label>
+      <label class="row"><input type="checkbox" id="forward-include-att" checked> Kèm tệp đính kèm (kiểm tra lại quyền tài liệu)</label>
+      <div class="row" style="justify-content:flex-end">
+        <button type="button" data-close="modal-forward">Hủy</button>
+        <button type="submit" class="primary">Chuyển tiếp</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Soft Delete Channel Modal -->
+<div class="dsc-backdrop" id="modal-delete-channel" hidden>
+  <div class="dsc-modal" role="dialog" aria-modal="true" aria-labelledby="title-del-ch">
+    <div class="spread"><h2 id="title-del-ch">Xóa mềm kênh</h2><button type="button" class="quiet" data-close="modal-delete-channel">×</button></div>
+    <form id="form-delete-channel" class="stack">
+      <p class="hint">Kênh sẽ bị ẩn khỏi danh sách và tìm kiếm nhưng vẫn giữ lịch sử kiểm toán và có thể khôi phục bởi chủ kênh.</p>
+      <label>Lý do xóa (bắt buộc)<input id="delete-channel-reason" required maxlength="255" placeholder="Nhập lý do xóa kênh…"></label>
+      <label class="row"><input type="checkbox" id="delete-channel-confirm" required> Tôi xác nhận xóa mềm kênh này.</label>
+      <div class="row" style="justify-content:flex-end">
+        <button type="button" data-close="modal-delete-channel">Hủy</button>
+        <button type="submit" class="primary danger">Xóa mềm kênh</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Deleted Channels Restore Modal -->
+<div class="dsc-backdrop" id="modal-deleted-channels" hidden>
+  <div class="dsc-modal" role="dialog" aria-modal="true" aria-labelledby="title-deleted-ch">
+    <div class="spread"><h2 id="title-deleted-ch">Kênh đã xóa của bạn</h2><button type="button" class="quiet" data-close="modal-deleted-channels">×</button></div>
+    <div id="deleted-channels-list" class="stack" style="max-height:360px;overflow-y:auto;margin-top:10px"></div>
+  </div>
+</div>

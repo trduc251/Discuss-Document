@@ -27,6 +27,8 @@ class Channel extends Model
             'status' => ChannelStatus::class,
             'row_version' => 'integer',
             'archived_at' => 'datetime',
+            'deleted_at' => 'datetime',
+            'deleted_by' => 'integer',
         ];
     }
 

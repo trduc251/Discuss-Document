@@ -63,9 +63,12 @@ Route::prefix('modules/discuss')->name('modules.discuss.')
 
             // Channels & DM (MF-01)
             Route::get('/channels/discover', [ChannelController::class, 'discover'])->name('channels.discover');
+            Route::get('/channels/deleted', [ChannelController::class, 'deleted'])->name('channels.deleted');
             Route::post('/channels', [ChannelController::class, 'store'])->name('channels.store');
             Route::get('/channels/{id}', [ChannelController::class, 'show'])->whereNumber('id')->name('channels.show');
             Route::post('/channels/{id}', [ChannelController::class, 'update'])->whereNumber('id')->name('channels.update');
+            Route::delete('/channels/{id}', [ChannelController::class, 'destroy'])->whereNumber('id')->name('channels.destroy');
+            Route::post('/channels/{id}/restore', [ChannelController::class, 'restore'])->whereNumber('id')->name('channels.restore');
             Route::post('/channels/{id}/visibility', [ChannelController::class, 'changeVisibility'])->whereNumber('id')->name('channels.visibility');
             Route::post('/channels/{id}/archive', [ChannelController::class, 'archive'])->whereNumber('id')->name('channels.archive');
             Route::post('/direct', [DirectMessageController::class, 'open'])->name('direct.open');
@@ -99,7 +102,12 @@ Route::prefix('modules/discuss')->name('modules.discuss.')
             Route::get('/messages/{messageId}/history', [MessageController::class, 'history'])->whereNumber('messageId')->name('messages.history');
             Route::post('/messages/{messageId}/reactions', [MessageController::class, 'toggleReaction'])->whereNumber('messageId')->name('messages.reactions.toggle');
             Route::post('/messages/{messageId}/pin', [MessageController::class, 'togglePin'])->whereNumber('messageId')->name('messages.pin');
+            Route::post('/messages/{messageId}/forward', [MessageController::class, 'forward'])
+                ->whereNumber('messageId')
+                ->middleware('throttle:discuss-send')
+                ->name('messages.forward');
             Route::get('/channels/{id}/pins', [MessageController::class, 'pins'])->whereNumber('id')->name('channels.pins');
+            Route::get('/channels/{id}/reply-suggestions', [MessageController::class, 'replySuggestions'])->whereNumber('id')->name('channels.replySuggestions');
 
             // Attachments (MF-03)
             Route::get('/channels/{id}/files', [AttachmentController::class, 'index'])->whereNumber('id')->name('files.index');

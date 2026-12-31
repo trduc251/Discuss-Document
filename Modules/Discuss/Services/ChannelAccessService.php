@@ -37,10 +37,12 @@ final class ChannelAccessService
 
     public function joinedChannelsQuery(int $userId): Builder
     {
-        return Channel::where('unit_key', $this->unitKeyFor($userId))->whereHas(
-            'members',
-            fn (Builder $q) => $q->where('user_id', $userId)->where('status', ChannelMemberStatus::Active->value)
-        );
+        return Channel::where('unit_key', $this->unitKeyFor($userId))
+            ->whereNull('deleted_at')
+            ->whereHas(
+                'members',
+                fn (Builder $q) => $q->where('user_id', $userId)->where('status', ChannelMemberStatus::Active->value)
+            );
     }
 
     public function discoverablePublicQuery(int $userId): Builder
@@ -51,6 +53,7 @@ final class ChannelAccessService
             ->where('kind', ChannelKind::Channel->value)
             ->where('visibility', ChannelVisibility::Public->value)
             ->whereNull('archived_at')
+            ->whereNull('deleted_at')
             ->when(
                 $unit === null,
                 fn (Builder $q) => $q->whereNull('unit_key'),
@@ -170,6 +173,22 @@ final class ChannelAccessService
         return ! $channel->isDirect()
             && $this->isOwner($channel, $userId)
             && $this->isActiveMember($channel, $userId);
+    }
+
+    public function canSoftDeleteChannel(Channel $channel, int $userId): bool
+    {
+        return ! $channel->isDirect()
+            && $channel->deleted_at === null
+            && $this->isOwner($channel, $userId)
+            && $this->isActiveMember($channel, $userId);
+    }
+
+    public function canRestoreChannel(Channel $channel, int $userId): bool
+    {
+        return ! $channel->isDirect()
+            && $channel->deleted_at !== null
+            && $this->isOwner($channel, $userId)
+            && $this->sameUnit($channel, $userId);
     }
 
     public function canManageRoles(Channel $channel, int $userId): bool

@@ -10,6 +10,7 @@ use Modules\Discuss\Models\Message;
 use Modules\Discuss\Services\ChannelAccessService;
 use Modules\Discuss\Services\MessageRevisionService;
 use Modules\Discuss\Services\MessageService;
+use Modules\Discuss\Services\ReplySuggestionService;
 
 final class MessageController
 {
@@ -149,6 +150,42 @@ final class MessageController
         return response()->json([
             'channel_id' => (int) $channel->id,
             'pins' => $this->messages->pinnedMessages($channel, (int) $request->user()->id),
+        ]);
+    }
+
+    public function forward(Request $request, int $messageId): JsonResponse
+    {
+        $data = $request->validate([
+            'target_channel_id' => ['required', 'integer', 'min:1'],
+            'note' => ['nullable', 'string', 'max:500'],
+            'include_attachments' => ['nullable', 'boolean'],
+            'client_req_id' => ['nullable', 'uuid'],
+        ]);
+        $sourceMessage = Message::query()->findOrFail($messageId);
+        $sourceChannel = Channel::query()->whereNull('deleted_at')->findOrFail($sourceMessage->channel_id);
+        $targetChannel = Channel::query()->whereNull('deleted_at')->findOrFail((int) $data['target_channel_id']);
+
+        $forwarded = $this->messages->forward(
+            $sourceChannel,
+            $sourceMessage,
+            $targetChannel,
+            $request->user(),
+            $data['note'] ?? null,
+            $request->boolean('include_attachments', true),
+            $data['client_req_id'] ?? null
+        );
+        $formatted = $this->messages->formatCollection($targetChannel, collect([$forwarded]), (int) $request->user()->id);
+
+        return response()->json(['message' => $formatted[0], 'target_channel_id' => (int) $targetChannel->id], 201);
+    }
+
+    public function replySuggestions(Request $request, int $id, ReplySuggestionService $suggester): JsonResponse
+    {
+        $channel = Channel::query()->whereNull('deleted_at')->findOrFail($id);
+
+        return response()->json([
+            'channel_id' => (int) $channel->id,
+            'suggestions' => $suggester->suggest($channel, (int) $request->user()->id),
         ]);
     }
 }
