@@ -93,10 +93,13 @@ Route::prefix('modules/discuss')->name('modules.discuss.')
             Route::post('/channels/{id}/typing', [SyncController::class, 'typing'])->whereNumber('id')->name('channels.typing');
             Route::post('/channels/{id}/read', [SyncController::class, 'read'])->whereNumber('id')->name('channels.read');
 
-            // Message Revisions & History
+            // Message Revisions, History, Reactions & Pins
             Route::patch('/messages/{messageId}', [MessageController::class, 'update'])->whereNumber('messageId')->name('messages.update');
             Route::post('/messages/{messageId}/retract', [MessageController::class, 'retract'])->whereNumber('messageId')->name('messages.retract');
             Route::get('/messages/{messageId}/history', [MessageController::class, 'history'])->whereNumber('messageId')->name('messages.history');
+            Route::post('/messages/{messageId}/reactions', [MessageController::class, 'toggleReaction'])->whereNumber('messageId')->name('messages.reactions.toggle');
+            Route::post('/messages/{messageId}/pin', [MessageController::class, 'togglePin'])->whereNumber('messageId')->name('messages.pin');
+            Route::get('/channels/{id}/pins', [MessageController::class, 'pins'])->whereNumber('id')->name('channels.pins');
 
             // Attachments (MF-03)
             Route::get('/channels/{id}/files', [AttachmentController::class, 'index'])->whereNumber('id')->name('files.index');

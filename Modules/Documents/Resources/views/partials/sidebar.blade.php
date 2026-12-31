@@ -1,20 +1,26 @@
 <aside class="card sidebar">
   <h3 style="margin-bottom:6px">Thư viện</h3>
-  <a class="nav-item {{ ! $scope && ! $folder ? 'on' : '' }}" href="/modules/documents">
-    <span>▤</span><span>Tất cả tài liệu</span><span class="count">{{ $counts['all'] ?? 0 }}</span>
+  <a class="nav-item {{ ! $scope && ! $folder ? 'on' : '' }}" href="/modules/documents{{ ($layout ?? 'list') === 'grid' ? '?layout=grid' : '' }}">
+    <span class="nav-glyph">◈</span><span class="grow">Tất cả tài liệu</span><span class="count">{{ $counts['all'] ?? 0 }}</span>
   </a>
-  <a class="nav-item {{ $scope === 'shared' ? 'on' : '' }}" href="?scope=shared">
-    <span>↗</span><span>Được chia sẻ</span><span class="count">{{ $counts['shared'] ?? 0 }}</span>
+  <a class="nav-item {{ $scope === 'starred' ? 'on' : '' }}" href="?scope=starred{{ ($layout ?? 'list') === 'grid' ? '&layout=grid' : '' }}">
+    <span class="nav-glyph">★</span><span class="grow">Yêu thích</span><span class="count">{{ $counts['starred'] ?? 0 }}</span>
+  </a>
+  <a class="nav-item {{ $scope === 'recent' ? 'on' : '' }}" href="?scope=recent{{ ($layout ?? 'list') === 'grid' ? '&layout=grid' : '' }}">
+    <span class="nav-glyph">◷</span><span class="grow">Gần đây</span><span class="count">{{ $counts['recent'] ?? 0 }}</span>
+  </a>
+  <a class="nav-item {{ $scope === 'shared' ? 'on' : '' }}" href="?scope=shared{{ ($layout ?? 'list') === 'grid' ? '&layout=grid' : '' }}">
+    <span class="nav-glyph">↗</span><span class="grow">Được chia sẻ</span><span class="count">{{ $counts['shared'] ?? 0 }}</span>
   </a>
   <a class="nav-item {{ $archived ? 'on' : '' }}" href="?scope=archived">
-    <span>◫</span><span>Đã lưu trữ</span><span class="count">{{ $counts['archived'] ?? 0 }}</span>
+    <span class="nav-glyph">◫</span><span class="grow">Đã lưu trữ</span><span class="count">{{ $counts['archived'] ?? 0 }}</span>
   </a>
   <a class="nav-item {{ $trashed ? 'on' : '' }}" href="?scope=trash">
-    <span>🗑</span><span>Thùng rác</span><span class="count">{{ $counts['trashed'] ?? 0 }}</span>
+    <span class="nav-glyph">×</span><span class="grow">Thùng rác</span><span class="count">{{ $counts['trashed'] ?? 0 }}</span>
   </a>
 
   <hr>
-  <h3 style="margin-bottom:6px">Cây thư mục (DOC-MF-01)</h3>
+  <h3 style="margin-bottom:6px">Cây thư mục</h3>
   @php
     $ownedTree = $ownedFolders->groupBy(fn ($f) => (string) ($f->parent_id ?? ''));
     $ownedList = collect();
@@ -47,8 +53,8 @@
     @endforeach
   @endif
 
-  <details @if (! $ownedFolders->count()) open @endif style="margin-top:8px">
-    <summary>＋ Tạo thư mục</summary>
+  <details style="margin-top:10px">
+    <summary>Tạo thư mục mới</summary>
     <form class="stack" action="/modules/documents/folders" method="post">@csrf
       <input name="name" placeholder="Tên thư mục" aria-label="Tên thư mục" required maxlength="180">
       <select name="parent" aria-label="Thư mục cha">

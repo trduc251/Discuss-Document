@@ -61,9 +61,20 @@ function boot(cfg) {
     });
   }
 
-  // Mobile pane toggles
+  // Mobile pane toggles & desktop collapsible sidebar
+  const shellEl = document.querySelector('.dsc-shell');
   const sidebar = document.getElementById('dsc-sidebar');
   const rightPanel = document.getElementById('dsc-right');
+  const collapseBtn = document.getElementById('dsc-collapse-sidebar');
+  try {
+    if (localStorage.getItem('discuss:sidebar-collapsed') === '1') {
+      shellEl?.classList.add('sidebar-collapsed');
+    }
+  } catch {}
+  collapseBtn?.addEventListener('click', () => {
+    const collapsed = shellEl?.classList.toggle('sidebar-collapsed');
+    try { localStorage.setItem('discuss:sidebar-collapsed', collapsed ? '1' : '0'); } catch {}
+  });
   document.getElementById('dsc-toggle-sidebar')?.addEventListener('click', () => sidebar?.classList.toggle('open'));
   document.getElementById('dsc-toggle-right')?.addEventListener('click', () => rightPanel?.classList.toggle('open'));
 
@@ -122,8 +133,121 @@ function boot(cfg) {
     });
     document.querySelectorAll('.dsc-tab-body').forEach((b) => b.classList.toggle('on', b.dataset.tabBody === tabName));
     if (tabName === 'files' && channelId > 0) loadChannelFiles();
+    if (tabName === 'pins' && channelId > 0) loadPinnedMessages();
   }
   tabs.forEach((t) => t.addEventListener('click', () => switchTab(t.dataset.tab)));
+  document.getElementById('dsc-toggle-pins')?.addEventListener('click', () => {
+    switchTab('pins');
+    rightPanel?.classList.add('open');
+  });
+
+  const ALLOWED_REACTIONS = Array.isArray(cfg.allowedReactions) && cfg.allowedReactions.length
+    ? cfg.allowedReactions
+    : ['👍', '❤️', '😂', '🎉', '👀', '🔥', '✅', '🙏'];
+
+  function updatePinnedBadge(count) {
+    const btn = document.getElementById('dsc-toggle-pins');
+    const num = document.getElementById('dsc-pinned-count');
+    if (num) num.textContent = String(count);
+    if (btn) btn.hidden = Number(count) <= 0;
+  }
+
+  function updatePresenceUI(onlineIds) {
+    const set = new Set((Array.isArray(onlineIds) ? onlineIds : []).map(Number));
+    document.querySelectorAll('[data-member-presence]').forEach((dot) => {
+      const uid = Number(dot.dataset.memberPresence);
+      const on = set.has(uid);
+      dot.classList.toggle('online', on);
+      dot.title = on ? 'Trực tuyến' : 'Ngoại tuyến';
+    });
+    document.querySelectorAll('[data-member-status]').forEach((lbl) => {
+      const uid = Number(lbl.dataset.memberStatus);
+      lbl.textContent = set.has(uid) ? 'Trực tuyến' : 'Ngoại tuyến';
+    });
+    const hdrDot = document.getElementById('dsc-header-presence');
+    if (hdrDot) {
+      const othersOnline = Array.from(set).some((id) => id !== userId);
+      hdrDot.classList.toggle('online', othersOnline);
+      if (hdrDot.parentElement?.lastChild) {
+        hdrDot.parentElement.lastChild.textContent = othersOnline ? ' Trực tuyến' : ' Ngoại tuyến';
+      }
+    }
+  }
+
+  function closeEmojiPicker() {
+    document.querySelectorAll('.dsc-emoji-picker').forEach((p) => p.remove());
+  }
+
+  async function toggleReaction(messageId, emoji) {
+    closeEmojiPicker();
+    const res = await apiJson('POST', '/modules/discuss/api/messages/' + String(messageId) + '/reactions', { emoji });
+    if (!res.ok) {
+      toast(res.data?.message || 'Không thể thả cảm xúc.', 'error');
+      return;
+    }
+    if (res.data?.message) upsertMessageNode(res.data.message);
+  }
+
+  function openEmojiPicker(anchorBtn, messageId) {
+    const existing = anchorBtn.parentElement?.querySelector('.dsc-emoji-picker');
+    if (existing) { existing.remove(); return; }
+    closeEmojiPicker();
+    const picker = el('div', { className: 'dsc-emoji-picker', role: 'menu', 'aria-label': 'Chọn cảm xúc' },
+      ALLOWED_REACTIONS.map((em) => el('button', {
+        type: 'button',
+        className: 'dsc-emoji-opt',
+        text: em,
+        onClick: (ev) => { ev.stopPropagation(); toggleReaction(messageId, em); },
+      }))
+    );
+    anchorBtn.parentElement?.appendChild(picker);
+  }
+
+  async function togglePinMessage(messageId) {
+    const res = await apiJson('POST', '/modules/discuss/api/messages/' + String(messageId) + '/pin', {});
+    if (!res.ok) {
+      toast(res.data?.message || 'Không thể ghim tin nhắn.', 'error');
+      return;
+    }
+    if (res.data?.message) upsertMessageNode(res.data.message);
+    toast(res.data.pinned ? 'Đã ghim tin nhắn.' : 'Đã bỏ ghim tin nhắn.', 'ok');
+    loadPinnedMessages();
+  }
+
+  async function loadPinnedMessages() {
+    const host = document.getElementById('dsc-pins-list');
+    if (!host || !channelId) return;
+    host.replaceChildren(el('div', { className: 'dsc-skeleton' }));
+    const res = await apiJson('GET', '/modules/discuss/api/channels/' + String(channelId) + '/pins');
+    if (!res.ok || !Array.isArray(res.data.pins)) {
+      host.replaceChildren(el('p', { className: 'hint', text: 'Không tải được tin nhắn đã ghim.' }));
+      return;
+    }
+    updatePinnedBadge(res.data.pins.length);
+    if (res.data.pins.length === 0) {
+      host.replaceChildren(el('p', { className: 'hint', text: 'Chưa có tin nhắn nào được ghim.' }));
+      return;
+    }
+    host.replaceChildren(...res.data.pins.map((pm) =>
+      el('div', { className: 'panel dsc-pin-card' }, [
+        el('div', { className: 'spread' }, [
+          el('b', { text: pm.author_name || 'Thành viên' }),
+          el('time', { text: formatTime(pm.sent_at) }),
+        ]),
+        el('p', { className: 'text', text: pm.body || '' }),
+        el('div', { className: 'row', style: 'margin-top:6px' }, [
+          el('a', { className: 'quiet', href: '#m' + String(pm.id), text: 'Tới tin nhắn' }),
+          pm.can_pin ? el('button', { type: 'button', className: 'quiet danger', text: 'Bỏ ghim', onClick: () => togglePinMessage(pm.id) }) : null,
+        ]),
+      ])
+    ));
+  }
+
+  document.addEventListener('click', (ev) => {
+    if (!ev.target.closest?.('.dsc-emoji-picker') && !ev.target.closest?.('[data-open-react]')) {
+      closeEmojiPicker();
+    }
+  });
 
   // Create Channel modal form
   document.getElementById('btn-open-create-channel')?.addEventListener('click', () => openModal('modal-create-channel'));
@@ -411,6 +535,7 @@ function boot(cfg) {
           })
         : null,
       Number(m.author_id) === userId ? el('span', { className: 'tag', text: 'Bạn' }) : null,
+      m.pinned && !m.retracted ? el('span', { className: 'tag dsc-pin-badge', text: '📌 Đã ghim' }) : null,
     ]);
 
     const content = el('div', { style: 'min-width:0;flex:1' }, [meta]);
@@ -428,7 +553,33 @@ function boot(cfg) {
       content.appendChild(p);
       content.appendChild(renderAttachmentNodes(m.attachments));
 
+      if (!inThread && Array.isArray(m.reactions) && m.reactions.length > 0) {
+        content.appendChild(el('div', { className: 'dsc-reactions', dataset: { reactionsFor: String(m.id) } },
+          m.reactions.map((rx) => el('button', {
+            type: 'button',
+            className: 'dsc-react-chip' + (rx.reacted_by_me ? ' mine' : ''),
+            'aria-pressed': String(Boolean(rx.reacted_by_me)),
+            onClick: () => toggleReaction(m.id, rx.emoji),
+          }, [
+            el('span', { text: rx.emoji }),
+            el('span', { className: 'dsc-react-count', text: String(rx.count) }),
+          ]))
+        ));
+      }
+
       const actions = el('div', { className: 'dsc-msg-actions' });
+      if (!isArchived && !inThread && live) {
+        actions.appendChild(el('button', {
+          type: 'button', className: 'quiet', text: '☺+', title: 'Thả cảm xúc',
+          onClick: (ev) => openEmojiPicker(ev.currentTarget, m.id),
+        }));
+      }
+      if (!isArchived && !inThread && m.can_pin && live) {
+        actions.appendChild(el('button', {
+          type: 'button', className: 'quiet', text: m.pinned ? 'Bỏ ghim' : 'Ghim',
+          onClick: () => togglePinMessage(m.id),
+        }));
+      }
       if (!isArchived && !inThread && live) {
         actions.appendChild(el('button', {
           type: 'button', className: 'quiet', text: 'Trả lời', onClick: () => selectReply(m.id, who),
@@ -509,7 +660,16 @@ function boot(cfg) {
     }));
   });
 
-  // Upgrade initial SSR message buttons (edit / retract / history / thread / preview)
+  // Upgrade initial SSR message buttons (edit / retract / history / thread / preview / react / pin)
+  document.querySelectorAll('[data-open-react]').forEach((b) => {
+    b.addEventListener('click', (ev) => openEmojiPicker(ev.currentTarget, Number(b.dataset.openReact)));
+  });
+  document.querySelectorAll('[data-react-msg]').forEach((b) => {
+    b.addEventListener('click', () => toggleReaction(Number(b.dataset.reactMsg), b.dataset.reactEmoji));
+  });
+  document.querySelectorAll('[data-toggle-pin]').forEach((b) => {
+    b.addEventListener('click', () => togglePinMessage(Number(b.dataset.togglePin)));
+  });
   document.querySelectorAll('[data-open-thread]').forEach((b) => {
     b.addEventListener('click', () => openThread(Number(b.dataset.openThread)));
   });
@@ -1243,6 +1403,10 @@ function boot(cfg) {
         if (badge && typeof data.unread_total === 'number') {
           badge.textContent = String(data.unread_total);
           badge.hidden = data.unread_total === 0;
+        }
+        if (Array.isArray(data.online_user_ids)) updatePresenceUI(data.online_user_ids);
+        if (data.channel && typeof data.channel.pinned_count === 'number') {
+          updatePinnedBadge(data.channel.pinned_count);
         }
         if (data.channel && data.channel.row_version !== rowVersion) {
           const notice = document.getElementById('dsc-channel-change');

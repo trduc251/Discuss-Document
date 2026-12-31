@@ -112,4 +112,43 @@ final class MessageController
             $this->revisions->history($channel, $message, $request->user())
         );
     }
+
+    public function toggleReaction(Request $request, int $messageId): JsonResponse
+    {
+        $data = $request->validate([
+            'emoji' => ['required', 'string', 'max:16'],
+        ]);
+        $message = Message::query()->findOrFail($messageId);
+        $channel = Channel::query()->findOrFail($message->channel_id);
+        if (! $this->access->isActiveMember($channel, (int) $request->user()->id)) {
+            abort(404);
+        }
+
+        return response()->json(
+            $this->messages->toggleReaction($channel, $message, (int) $request->user()->id, (string) $data['emoji'])
+        );
+    }
+
+    public function togglePin(Request $request, int $messageId): JsonResponse
+    {
+        $message = Message::query()->findOrFail($messageId);
+        $channel = Channel::query()->findOrFail($message->channel_id);
+        if (! $this->access->isActiveMember($channel, (int) $request->user()->id)) {
+            abort(404);
+        }
+
+        return response()->json(
+            $this->messages->togglePin($channel, $message, (int) $request->user()->id)
+        );
+    }
+
+    public function pins(Request $request, int $id): JsonResponse
+    {
+        $channel = Channel::query()->findOrFail($id);
+
+        return response()->json([
+            'channel_id' => (int) $channel->id,
+            'pins' => $this->messages->pinnedMessages($channel, (int) $request->user()->id),
+        ]);
+    }
 }

@@ -16,6 +16,8 @@ use Modules\Documents\Contracts\DocumentAccessContract;
 
 final class MessageService
 {
+    public const ALLOWED_REACTIONS = ['👍', '❤️', '😂', '🎉', '👀', '🔥', '✅', '🙏'];
+
     public function __construct(
         private readonly ChannelAccessService $access,
         private readonly AttachmentService $attachments,
@@ -218,7 +220,12 @@ final class MessageService
             ->whereIn('message_id', $msgIds)
             ->get(['message_id', 'user_id'])
             ->groupBy('message_id');
+        $reactionRows = DB::table('dsc_message_reactions')
+            ->whereIn('message_id', $msgIds)
+            ->get(['message_id', 'user_id', 'emoji'])
+            ->groupBy('message_id');
         $referencedIds = $messages->pluck('author_id')
+            ->merge($messages->pluck('pinned_by'))
             ->merge($messages->map(fn ($m) => $m->relationLoaded('replyTo') ? $m->replyTo?->author_id : null))
             ->merge($mentionRows->flatten()->pluck('user_id'))->filter()->unique()->values();
         $userNames = User::query()
@@ -250,8 +257,81 @@ final class MessageService
             $userNames,
             $revokedIds,
             $mentionRows->get($m->id) ?? collect(),
+            $reactionRows->get($m->id) ?? collect(),
             $contract
         ))->values()->all();
+    }
+
+    public function toggleReaction(Channel $channel, Message $message, int $userId, string $emoji): array
+    {
+        abort_unless(in_array($emoji, self::ALLOWED_REACTIONS, true), 422, 'Biểu tượng cảm xúc không được hỗ trợ.');
+
+        return DB::transaction(function () use ($channel, $message, $userId, $emoji): array {
+            $locked = $this->access->requireActiveChannel((int) $channel->id, $userId, false, false);
+            $msg = $locked->messages()->findOrFail((int) $message->id);
+            abort_if($msg->status === MessageStatus::Retracted, 409, 'Không thể thả cảm xúc cho tin đã thu hồi.');
+
+            $existing = DB::table('dsc_message_reactions')
+                ->where('message_id', $msg->id)
+                ->where('user_id', $userId)
+                ->where('emoji', $emoji)
+                ->first();
+
+            if ($existing) {
+                DB::table('dsc_message_reactions')->where('id', $existing->id)->delete();
+                $reacted = false;
+            } else {
+                DB::table('dsc_message_reactions')->insert([
+                    'message_id' => $msg->id,
+                    'user_id' => $userId,
+                    'emoji' => $emoji,
+                    'created_at' => now(),
+                ]);
+                $reacted = true;
+            }
+
+            $msg->forceFill(['updated_at' => now()])->save();
+            $msg->load(['attachments', 'replyTo']);
+            $formatted = $this->formatCollection($locked, collect([$msg]), $userId)[0];
+
+            return ['reacted' => $reacted, 'emoji' => $emoji, 'message' => $formatted];
+        });
+    }
+
+    public function togglePin(Channel $channel, Message $message, int $userId): array
+    {
+        return DB::transaction(function () use ($channel, $message, $userId): array {
+            $locked = $this->access->requireActiveChannel((int) $channel->id, $userId, false, false);
+            $msg = $locked->messages()->findOrFail((int) $message->id);
+            abort_if($msg->status === MessageStatus::Retracted, 409, 'Không thể ghim tin đã thu hồi.');
+            abort_unless($this->access->canPinMessage($locked, $msg, $userId), 403, 'Bạn không có quyền ghim tin nhắn này.');
+
+            $pinned = $msg->pinned_at === null;
+            $msg->forceFill([
+                'pinned_at' => $pinned ? now() : null,
+                'pinned_by' => $pinned ? $userId : null,
+                'updated_at' => now(),
+            ])->save();
+
+            $this->audit->log((int) $locked->id, $pinned ? 'message.pinned' : 'message.unpinned', ['message' => (int) $msg->id], actorId: $userId);
+            $msg->load(['attachments', 'replyTo']);
+            $formatted = $this->formatCollection($locked, collect([$msg]), $userId)[0];
+
+            return ['pinned' => $pinned, 'message' => $formatted];
+        });
+    }
+
+    public function pinnedMessages(Channel $channel, int $viewerId): array
+    {
+        $locked = $this->access->requireActiveChannel((int) $channel->id, $viewerId, false, true);
+        $rows = $locked->messages()->with(['attachments', 'replyTo'])
+            ->whereNotNull('pinned_at')
+            ->where('status', '!=', MessageStatus::Retracted->value)
+            ->orderByDesc('pinned_at')
+            ->limit(50)
+            ->get();
+
+        return $this->formatCollection($locked, $rows, $viewerId);
     }
 
     private function formatSingle(
@@ -263,6 +343,7 @@ final class MessageService
         array $userNames,
         array $revokedIds,
         Collection $messageMentions,
+        Collection $messageReactions,
         ?DocumentAccessContract $contract
     ): array {
         $isRetracted = $m->status === MessageStatus::Retracted;
@@ -292,6 +373,21 @@ final class MessageService
             ];
         }
 
+        $reactions = [];
+        if (! $isRetracted && $messageReactions->isNotEmpty()) {
+            $grouped = $messageReactions->groupBy('emoji');
+            foreach (self::ALLOWED_REACTIONS as $em) {
+                $bucket = $grouped->get($em);
+                if ($bucket && $bucket->isNotEmpty()) {
+                    $reactions[] = [
+                        'emoji' => $em,
+                        'count' => $bucket->count(),
+                        'reacted_by_me' => $bucket->contains(fn ($r) => (int) $r->user_id === $viewerId),
+                    ];
+                }
+            }
+        }
+
         return [
             'id' => (int) $m->id,
             'channel_id' => (int) $m->channel_id,
@@ -307,6 +403,10 @@ final class MessageService
             'edited' => $m->edit_version > 1 && ! $isRetracted,
             'edited_at' => $m->edited_at?->toIso8601String(),
             'edit_version' => (int) $m->edit_version,
+            'pinned' => ! $isRetracted && $m->pinned_at !== null,
+            'pinned_at' => ! $isRetracted ? $m->pinned_at?->toIso8601String() : null,
+            'pinned_by_name' => (! $isRetracted && $m->pinned_by) ? (string) ($userNames[$m->pinned_by] ?? 'Thành viên') : null,
+            'reactions' => $reactions,
             'sent_at' => $m->sent_at?->toIso8601String(),
             'updated_at' => $m->updated_at?->toIso8601String(),
             'mentions' => $mentions,

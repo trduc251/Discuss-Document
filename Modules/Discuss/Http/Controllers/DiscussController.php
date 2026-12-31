@@ -25,6 +25,7 @@ final class DiscussController
     public function __construct(
         private readonly ChannelAccessService $access,
         private readonly AttachmentService $attachments,
+        private readonly SyncService $sync,
     ) {}
 
     private function docAccess(): ?DocumentAccessContract
@@ -102,14 +103,19 @@ final class DiscussController
         })->filter()->unique()->values()->all();
         $dmPeerNames = $dmPeerIds !== [] ? User::whereIn('id', $dmPeerIds)->pluck('name', 'id')->all() : [];
         $dmDisplayNames = [];
+        $dmPeerOnline = [];
+        $onlineDmPeers = $this->sync->onlineUserIds($dmPeerIds);
         foreach ($directChannels as $dc) {
             if ($dc->directPair) {
                 $peerId = (int) ($dc->directPair->user_low_id === $viewerId ? $dc->directPair->user_high_id : $dc->directPair->user_low_id);
                 $dmDisplayNames[(int) $dc->id] = (string) ($dmPeerNames[$peerId] ?? $dc->name);
+                $dmPeerOnline[(int) $dc->id] = in_array($peerId, $onlineDmPeers, true);
             } else {
                 $dmDisplayNames[(int) $dc->id] = (string) $dc->name;
+                $dmPeerOnline[(int) $dc->id] = false;
             }
         }
+        $this->sync->touchPresence($viewerId, $channel ? (int) $channel->id : null);
         $unitKey = $this->access->unitKeyFor($viewerId) ?? 'default';
         $canLeaveChannel = $channel ? $this->access->canLeave($channel, $viewerId) : false;
         $members = collect();
@@ -306,7 +312,36 @@ final class DiscussController
             }
         }
 
-        return view('discuss::workspace', compact('revisionCursor', 'hasSearch', 'alerts', 'archiveAlert', 'aroundId', 'auditActors', 'auditLogs', 'canInvite', 'canLeaveChannel', 'channels', 'channel', 'directChannels', 'discoverablePublic', 'dmDisplayNames', 'docViews', 'isModerator', 'isMuted', 'isOwner', 'manageableAttachmentIds', 'memberRoles', 'members', 'messages', 'mutedChannels', 'notificationItems', 'privateChannels', 'publicChannels', 'removableMemberIds', 'unread', 'unreadTotal', 'unitKey', 'revocations', 'myRevokedAttachments', 'scope', 'searchNames', 'searchActiveByChannel'));
+        $onlineUserIds = $channel ? $this->sync->onlineUserIds($members->keys()->map(fn ($id) => (int) $id)->all()) : [];
+        $allowedReactions = MessageService::ALLOWED_REACTIONS;
+        $pinnedCount = ($channel && $scope === 'channel')
+            ? (int) $channel->messages()->whereNotNull('pinned_at')->where('status', '!=', 'retracted')->count()
+            : 0;
+        $pageMsgIds = $messages ? $messages->getCollection()->pluck('id')->map(fn ($id) => (int) $id)->all() : [];
+        $reactionsByMessage = [];
+        if ($pageMsgIds !== []) {
+            $rawReactions = DB::table('dsc_message_reactions')
+                ->whereIn('message_id', $pageMsgIds)
+                ->get(['message_id', 'user_id', 'emoji'])
+                ->groupBy('message_id');
+            foreach ($rawReactions as $mid => $rows) {
+                $groupedEmoji = $rows->groupBy('emoji');
+                $list = [];
+                foreach ($allowedReactions as $em) {
+                    $bucket = $groupedEmoji->get($em);
+                    if ($bucket && $bucket->isNotEmpty()) {
+                        $list[] = [
+                            'emoji' => $em,
+                            'count' => $bucket->count(),
+                            'reacted_by_me' => $bucket->contains(fn ($row) => (int) $row->user_id === $viewerId),
+                        ];
+                    }
+                }
+                $reactionsByMessage[(int) $mid] = $list;
+            }
+        }
+
+        return view('discuss::workspace', compact('allowedReactions', 'dmPeerOnline', 'onlineUserIds', 'pinnedCount', 'reactionsByMessage', 'revisionCursor', 'hasSearch', 'alerts', 'archiveAlert', 'aroundId', 'auditActors', 'auditLogs', 'canInvite', 'canLeaveChannel', 'channels', 'channel', 'directChannels', 'discoverablePublic', 'dmDisplayNames', 'docViews', 'isModerator', 'isMuted', 'isOwner', 'manageableAttachmentIds', 'memberRoles', 'members', 'messages', 'mutedChannels', 'notificationItems', 'privateChannels', 'publicChannels', 'removableMemberIds', 'unread', 'unreadTotal', 'unitKey', 'revocations', 'myRevokedAttachments', 'scope', 'searchNames', 'searchActiveByChannel'));
     }
 
     public function create(Request $r)

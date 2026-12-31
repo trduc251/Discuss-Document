@@ -40,6 +40,9 @@
             @if($m->author_id == auth()->id())
               <span class="tag">Bạn</span>
             @endif
+            @if(!$isAllScope && $m->pinned_at && $m->status->value !== 'retracted')
+              <span class="tag dsc-pin-badge">📌 Đã ghim</span>
+            @endif
           </div>
 
           @if($m->status->value === 'retracted')
@@ -121,7 +124,23 @@
             @endforeach
 
             @if(!$isAllScope && !$channel->archived_at)
+              @php($msgReacts = $reactionsByMessage[$m->id] ?? [])
+              @if(count($msgReacts) > 0)
+                <div class="dsc-reactions" data-reactions-for="{{ $m->id }}">
+                  @foreach($msgReacts as $rx)
+                    <button type="button" class="dsc-react-chip {{ $rx['reacted_by_me'] ? 'mine' : '' }}"
+                            data-react-msg="{{ $m->id }}" data-react-emoji="{{ $rx['emoji'] }}"
+                            aria-pressed="{{ $rx['reacted_by_me'] ? 'true' : 'false' }}">
+                      <span>{{ $rx['emoji'] }}</span><span class="dsc-react-count">{{ $rx['count'] }}</span>
+                    </button>
+                  @endforeach
+                </div>
+              @endif
               <div class="dsc-msg-actions">
+                <button class="quiet" type="button" data-open-react="{{ $m->id }}" title="Thả cảm xúc">☺+</button>
+                @if($isOwner || $isModerator || $channel->isDirect())
+                  <button class="quiet" type="button" data-toggle-pin="{{ $m->id }}">{{ $m->pinned_at ? 'Bỏ ghim' : 'Ghim' }}</button>
+                @endif
                 <button class="quiet" type="button" data-reply="{{ $m->id }}" data-name="{{ $who }}">Trả lời</button>
                 <button class="quiet" type="button" data-open-thread="{{ $m->id }}">
                   {{ ($m->reply_count ?? 0) > 0 ? 'Luồng ('.$m->reply_count.')' : 'Mở luồng' }}

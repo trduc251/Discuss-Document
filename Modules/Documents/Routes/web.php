@@ -25,6 +25,8 @@ Route::prefix('modules/documents')->name('modules.documents.')
         Route::post('/folders', 'folder')->name('folder');
         Route::post('/folders/access', 'folderAccess')->name('folderAccess');
         Route::post('/move', 'move')->name('move');
+        Route::post('/copy', 'copy')->name('copy');
+        Route::post('/favorite', 'favorite')->name('favorite');
         Route::post('/upload', 'upload')->name('upload');
         Route::post('/current', 'selectVersion')->name('selectVersion');
         Route::post('/access', 'share')->name('share');

@@ -202,10 +202,15 @@
   <div id="tab-share" class="tab-pane">
     <h2 style="margin-bottom:4px">Chia sẻ & Quyền truy cập</h2>
     @if ($owner)
-      <small>Cấp quyền chi tiết theo tài khoản, kèm thời hạn tùy chọn.</small>
+      <small>Cấp quyền theo vai trò nhanh (Viewer / Editor) hoặc chi tiết từng thao tác.</small>
       <form class="stack" method="post" action="/modules/documents/access">@csrf
         <input type="hidden" name="document" value="{{ $document->id }}">
         <input type="email" required placeholder="Email tài khoản Documents" name="email">
+        <select name="preset" aria-label="Mẫu quyền">
+          <option value="">Tùy chỉnh checkbox bên dưới</option>
+          <option value="viewer">Viewer (Chỉ xem & tải)</option>
+          <option value="editor">Editor (Xem, tải, cập nhật & quản lý)</option>
+        </select>
         <div class="row" style="font-size:12px">
           <label><input type="checkbox" name="actions[]" value="view" checked> Xem</label>
           <label><input type="checkbox" name="actions[]" value="download" checked> Tải</label>
@@ -348,6 +353,19 @@
           <option value="public" @selected($document->visibility->value === 'public')>Công khai</option>
         </select>
         <button class="btn-sm">Lưu thông tin</button>
+      </form>
+
+      <hr>
+      <h3>Sao chép tài liệu</h3>
+      <form class="stack" method="post" action="/modules/documents/copy">@csrf
+        <input type="hidden" name="document" value="{{ $document->id }}">
+        <input name="title" placeholder="Tên bản sao (tùy chọn)" maxlength="255" aria-label="Tên bản sao">
+        <select name="folder" aria-label="Thư mục đích sao chép">
+          @foreach ($moveOpts as $f)
+            <option value="{{ $f->id }}" @selected($document->folder_id == $f->id)>{{ str_repeat('· ', $f->depth).$f->name }}</option>
+          @endforeach
+        </select>
+        <button class="btn-sm">Tạo bản sao riêng tư</button>
       </form>
 
       <hr>

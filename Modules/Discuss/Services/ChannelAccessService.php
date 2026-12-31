@@ -280,7 +280,13 @@ final class ChannelAccessService
             'can_edit' => $writable && $author && $withinWindow,
             'can_retract' => $writable && ($author || ($manager && ! $this->isOwner($channel, (int) $message->author_id))),
             'can_view_history_diff' => $member && ($manager || ($visible && $author)),
+            'can_pin' => $writable && ($channel->isDirect() || $manager),
         ];
+    }
+
+    public function canPinMessage(Channel $channel, Message $message, int $userId): bool
+    {
+        return $this->messageAbilities($channel, $message, $userId)['can_pin'];
     }
 
     public function canEditMessage(Channel $channel, Message $message, int $userId): bool

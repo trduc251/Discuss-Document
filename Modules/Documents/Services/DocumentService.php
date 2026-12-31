@@ -456,6 +456,116 @@ final class DocumentService
         });
     }
 
+    public function copyDocument(int $actorId, int $sourceDocumentId, ?int $targetFolderId = null, ?string $newTitle = null): Document
+    {
+        return DB::transaction(function () use ($actorId, $sourceDocumentId, $targetFolderId, $newTitle) {
+            $source = Document::with('currentVersion')->where('status', 'active')->findOrFail($sourceDocumentId);
+            $version = $source->currentVersion;
+            abort_unless($version && $this->access->canDownloadVersion($actorId, $source->code, (int) $version->version_no), 403, 'Bạn không có quyền sao chép tài liệu này.');
+
+            $destFolderId = null;
+            if ($targetFolderId !== null && $targetFolderId > 0) {
+                $folder = Folder::where('status', 'active')->findOrFail($targetFolderId);
+                abort_unless($this->access->canOnFolder($actorId, $folder, 'upload'), 403, 'Bạn không có quyền tạo tài liệu trong thư mục đích.');
+                $destFolderId = (int) $folder->id;
+            } else {
+                $srcFolder = $source->folder_id ? Folder::where('status', 'active')->find($source->folder_id) : null;
+                if ($srcFolder && $this->access->canOnFolder($actorId, $srcFolder, 'upload')) {
+                    $destFolderId = (int) $srcFolder->id;
+                } else {
+                    $ownFirst = Folder::where('status', 'active')->where('owner_id', $actorId)->orderBy('id')->first();
+                    abort_unless($ownFirst, 422, 'Vui lòng tạo hoặc chọn thư mục đích của bạn để sao chép.');
+                    $destFolderId = (int) $ownFirst->id;
+                }
+            }
+
+            $disk = Storage::disk('local');
+            abort_unless($version->storage_path && $disk->exists($version->storage_path), 404, 'Không tìm thấy tệp gốc để sao chép.');
+
+            $ext = strtolower((string) pathinfo((string) $version->original_filename, PATHINFO_EXTENSION));
+            $newStoragePath = 'documents/files/'.\Illuminate\Support\Str::uuid()->toString().($ext ? '.'.$ext : '');
+            abort_unless($disk->copy($version->storage_path, $newStoragePath), 500, 'Không thể sao chép tệp.');
+
+            $title = trim((string) ($newTitle ?? ''));
+            if ($title === '') {
+                $title = mb_substr($source->title.' (Bản sao)', 0, 255);
+            }
+
+            $copy = Document::forceCreate([
+                'code' => bin2hex(random_bytes(16)),
+                'owner_id' => $actorId,
+                'folder_id' => $destFolderId,
+                'title' => $title,
+                'doc_type_code' => $source->doc_type_code,
+                'visibility' => 'restricted',
+                'status' => 'active',
+                'row_version' => 1,
+            ]);
+
+            $newVer = $copy->versions()->forceCreate([
+                'version_no' => 1,
+                'storage_path' => $newStoragePath,
+                'original_filename' => $version->original_filename,
+                'mime_type' => $version->mime_type,
+                'size_bytes' => $version->size_bytes,
+                'sha256' => $version->sha256,
+                'storage_status' => 'stored',
+                'render_status' => $version->render_status->value ?? 'pending',
+                'render_error' => $version->render_error,
+                'markdown_path' => null,
+                'change_note' => 'Bản sao từ '.$source->title,
+                'client_req_id' => (string) \Illuminate\Support\Str::uuid(),
+                'created_by' => $actorId,
+            ]);
+
+            if ($version->markdown_path && $disk->exists($version->markdown_path)) {
+                $newMdPath = 'documents/rendered/'.\Illuminate\Support\Str::uuid()->toString().'.md';
+                if ($disk->copy($version->markdown_path, $newMdPath)) {
+                    $newVer->forceFill(['markdown_path' => $newMdPath])->save();
+                }
+            }
+
+            $copy->forceFill(['current_version_id' => $newVer->id])->save();
+            $this->audit($actorId, 'document', (int) $copy->id, 'copy', null, [
+                'source_document_id' => (int) $source->id,
+                'source_version_no' => (int) $version->version_no,
+                'folder_id' => $destFolderId,
+            ]);
+
+            return $copy;
+        });
+    }
+
+    public function toggleFavorite(int $actorId, int $documentId): bool
+    {
+        $doc = Document::whereIn('status', ['active', 'archived'])->findOrFail($documentId);
+        abort_unless($this->access->canOnDocument($actorId, $doc, 'view'), 404);
+
+        $exists = DB::table('doc_favorites')
+            ->where('user_id', $actorId)
+            ->where('document_id', $doc->id)
+            ->exists();
+
+        if ($exists) {
+            DB::table('doc_favorites')
+                ->where('user_id', $actorId)
+                ->where('document_id', $doc->id)
+                ->delete();
+            $this->audit($actorId, 'document', (int) $doc->id, 'unfavorite', null, ['user_id' => $actorId]);
+
+            return false;
+        }
+
+        DB::table('doc_favorites')->insert([
+            'user_id' => $actorId,
+            'document_id' => $doc->id,
+            'created_at' => now(),
+        ]);
+        $this->audit($actorId, 'document', (int) $doc->id, 'favorite', null, ['user_id' => $actorId]);
+
+        return true;
+    }
+
     public function readPreviewBounded(?DocumentVersion $version, int $limit = 16000): ?string
     {
         if (! $version || ! $version->markdown_path || $version->render_status->value !== 'ready') {

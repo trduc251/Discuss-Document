@@ -11,6 +11,7 @@
 <header class="dsc-topbar">
   <div class="row">
     <button type="button" class="quiet dsc-only-mobile" id="dsc-toggle-sidebar" aria-label="Mở danh sách kênh">☰</button>
+    <button type="button" class="quiet" id="dsc-collapse-sidebar" title="Thu gọn / mở rộng thanh bên" aria-label="Thu gọn thanh bên">◧</button>
     <a class="dsc-brand" href="/modules/discuss"><span class="dsc-mark">#</span>Discuss</a>
   </div>
   <nav class="dsc-topnav">
@@ -117,6 +118,9 @@
     'pollMaxMs' => (int) config('discuss.poll.max_ms', 15000),
     'members' => $members ?? [],
     'membersList' => $clientMembers,
+    'allowedReactions' => $allowedReactions ?? [],
+    'onlineUserIds' => $onlineUserIds ?? [],
+    'pinnedCount' => $pinnedCount ?? 0,
 ], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!}</script>
 <script type="module" src="/modules/discuss/assets/js/discuss-app.js"></script>
 </body>

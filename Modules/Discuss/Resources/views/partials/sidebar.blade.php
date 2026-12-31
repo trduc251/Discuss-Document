@@ -55,9 +55,12 @@
   </div>
   @forelse($directChannels ?? [] as $c)
     @php($dmName = $dmDisplayNames[$c->id] ?? $c->name)
+    @php($peerIsOnline = !empty($dmPeerOnline[$c->id]))
     <a class="dsc-item {{ ($scope ?? 'channel') !== 'notifications' && $channel?->id == $c->id ? 'on' : '' }}"
-       href="?channel={{ $c->id }}" data-channel-item data-channel-name="{{ $dmName }}">
-      <span class="dsc-icon">@</span>
+       href="?channel={{ $c->id }}" data-channel-item data-channel-name="{{ $dmName }}" data-dm-channel-id="{{ $c->id }}">
+      <span class="dsc-icon dsc-dm-avatar">
+        @<span class="dsc-presence-dot {{ $peerIsOnline ? 'online' : '' }}" title="{{ $peerIsOnline ? 'Trực tuyến' : 'Ngoại tuyến' }}"></span>
+      </span>
       <span class="dsc-label">{{ $dmName }}</span>
       @if(in_array($c->id, $mutedChannels ?? [], true))<small>Tắt nhắc</small>@endif
       @if(isset($unread[$c->id]))<span class="count">{{ $unread[$c->id] }}</span>@endif
@@ -68,7 +71,7 @@
 
   <hr>
   <details @if(!$channel) open @endif>
-    <summary>＋ Tạo kênh nhanh</summary>
+    <summary>Tạo kênh nhanh</summary>
     <form action="/modules/discuss/channels" method="post" class="stack">@csrf
       <input name="name" required maxlength="160" placeholder="Tên kênh" aria-label="Tên kênh">
       <textarea name="purpose" maxlength="500" placeholder="Mục đích (tùy chọn)" aria-label="Mục đích"></textarea>

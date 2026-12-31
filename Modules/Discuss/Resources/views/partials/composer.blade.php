@@ -16,9 +16,9 @@
                 aria-label="Tin nhắn">{{ old('body') }}</textarea>
       <div class="dsc-file-chips" id="dsc-file-chips"></div>
       <div class="dsc-upload-bar" id="dsc-upload-bar" hidden><div id="dsc-upload-fill"></div></div>
-      <div class="row" style="justify-content:space-between">
-        <div class="row">
-          <select name="mention" aria-label="Đề cập">
+      <div class="dsc-composer-bar">
+        <div class="dsc-composer-tools">
+          <select class="dsc-tool-btn" name="mention" aria-label="Đề cập">
             <option value="">@ Đề cập</option>
             @foreach($members as $id => $name)
               @if($id != auth()->id())
@@ -26,20 +26,20 @@
               @endif
             @endforeach
           </select>
-          <label class="btn" style="cursor:pointer">
+          <label class="dsc-tool-btn">
             📎 Đính kèm
             <input id="dsc-file-input" type="file" multiple name="attachment"
                    accept=".txt,.pdf,.png,.jpg,.jpeg,.webp,.gif,.csv,.docx,.xlsx,.zip" hidden>
           </label>
           <details style="display:inline-block">
-            <summary style="display:inline;font-size:12.5px">📄 Tài liệu</summary>
+            <summary class="dsc-tool-btn">📄 Tài liệu</summary>
             <div class="row" style="margin-top:6px">
               <input name="document_code" maxlength="64" placeholder="Mã tài liệu Documents" aria-label="Mã tài liệu" value="{{ old('document_code') }}">
               <input type="number" min="1" name="document_version" placeholder="Phiên bản" aria-label="Phiên bản tài liệu" value="{{ old('document_version') }}">
             </div>
           </details>
         </div>
-        <button class="primary" type="submit">Gửi tin ↗</button>
+        <button class="primary dsc-send-btn" type="submit">Gửi tin ↗</button>
       </div>
       <small>Hỗ trợ PDF, TXT, ảnh, CSV, DOCX, XLSX, ZIP · tối đa {{ config('discuss.upload.max_files') }} tệp ({{ config('discuss.upload.max_kb') / 1024 }} MB/tệp) · Shift+Enter xuống dòng</small>
     </form>

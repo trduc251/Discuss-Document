@@ -183,7 +183,8 @@ final class DocumentsController
     {
         $r->validate([
             'q' => 'nullable|string|max:150',
-            'scope' => 'nullable|in:archived,shared,trash,trashed',
+            'scope' => 'nullable|in:archived,shared,trash,trashed,starred,recent',
+            'layout' => 'nullable|in:list,grid',
             'folder' => 'nullable|integer',
             'doc_type' => 'nullable|string|max:64',
             'view' => 'nullable|in:preview,source,diff',
@@ -191,8 +192,15 @@ final class DocumentsController
 
         $userId = (int) auth()->id();
         $scope = (string) ($r->input('scope') ?? '');
+        $layout = in_array($r->input('layout'), ['grid', 'list'], true) ? (string) $r->input('layout') : 'list';
         $archived = $scope === 'archived';
         $trashed = in_array($scope, ['trash', 'trashed'], true);
+
+        $favoriteIds = DB::table('doc_favorites')
+            ->where('user_id', $userId)
+            ->pluck('document_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
 
         $allFolders = Folder::where('status', 'active')->orderBy('name')->get();
         $ownedFolders = $allFolders->filter(fn ($f) => (int) $f->owner_id === $userId)->keyBy('id');
@@ -226,6 +234,7 @@ final class DocumentsController
         $documents = $query
             ->with(['currentVersion', 'folder'])
             ->when($scope === 'shared', fn ($q) => $q->where('owner_id', '!=', $userId))
+            ->when($scope === 'starred', fn ($q) => $favoriteIds !== [] ? $q->whereIn('id', $favoriteIds) : $q->whereRaw('1 = 0'))
             ->when($folder, fn ($q) => $q->where('folder_id', $folder->id))
             ->when($r->filled('doc_type'), fn ($q) => $q->where('doc_type_code', $r->string('doc_type')->toString()))
             ->when($r->filled('q'), function ($q) use ($r) {
@@ -249,9 +258,12 @@ final class DocumentsController
             ->selectRaw('status, COUNT(*) as cnt')
             ->groupBy('status')
             ->pluck('cnt', 'status');
+        $starredCount = $favoriteIds !== [] ? (int) $this->visible()->whereIn('id', $favoriteIds)->count() : 0;
         $counts = [
             'all' => (int) ($visibleCounts->total ?? 0),
             'shared' => (int) ($visibleCounts->shared ?? 0),
+            'starred' => $starredCount,
+            'recent' => min(30, (int) ($visibleCounts->total ?? 0)),
             'archived' => (int) ($ownedStatusCounts['archived'] ?? 0),
             'trashed' => (int) (($ownedStatusCounts['trashed'] ?? 0) + ($ownedStatusCounts['pending_purge'] ?? 0)),
         ];
@@ -368,7 +380,7 @@ final class DocumentsController
             'shared', 'sharedUsers', 'docPermissions', 'docGrantRows', 'availableRoles', 'shareLinks',
             'schemas', 'activeSchemas', 'allSchemas', 'metadataValues', 'metadataByKey',
             'aiJobs', 'aiSuggestions', 'auditLogs', 'auditActors', 'trashedFolders',
-            'archived', 'trashed', 'scope', 'counts', 'breadcrumb', 'viewMode'
+            'archived', 'trashed', 'scope', 'counts', 'breadcrumb', 'viewMode', 'layout', 'favoriteIds'
         ));
     }
 
@@ -563,8 +575,40 @@ final class DocumentsController
     public function upload(Request $r)
     {
         $maxKb = (int) config('documents.documents.max_upload_kb', 10240);
+        $allowedRule = "file|max:{$maxKb}|extensions:pdf,txt,md,csv,json,docx,png,jpg,jpeg|mimetypes:application/pdf,text/plain,text/markdown,text/csv,application/json,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/png,image/jpeg,application/zip";
+        $isBatch = $r->hasFile('files') && is_array($r->file('files'));
+
+        if ($isBatch) {
+            $r->validate([
+                'files' => 'required|array|min:1|max:10',
+                'files.*' => $allowedRule,
+                'title' => 'nullable|string|max:255',
+                'folder' => 'required|integer',
+                'doc_type_code' => 'nullable|string|max:64',
+                'visibility' => 'nullable|in:inherit,public,restricted',
+                'request_id' => 'required|uuid',
+            ]);
+            $uploaded = [];
+            $baseReq = (string) $r->input('request_id');
+            $baseTitle = trim((string) $r->input('title', ''));
+            foreach (array_values($r->file('files')) as $idx => $f) {
+                $stem = trim((string) pathinfo((string) $f->getClientOriginalName(), PATHINFO_FILENAME));
+                $title = $baseTitle !== '' ? ($idx === 0 && count($r->file('files')) === 1 ? $baseTitle : "{$baseTitle} (".($idx + 1).")") : ($stem !== '' ? mb_substr($stem, 0, 255) : 'Tài liệu '.($idx + 1));
+                $payload = $r->only(['folder', 'doc_type_code', 'visibility']);
+                $payload['title'] = $title;
+                $payload['request_id'] = count($r->file('files')) === 1 ? $baseReq : \Illuminate\Support\Str::uuid()->toString();
+                $uploaded[] = $this->documentService->upload((int) auth()->id(), $f, $payload);
+            }
+            if (count($uploaded) === 1) {
+                return $this->open((int) $uploaded[0]->document_id)->with('status', 'Đã tải lên 1 tập tin.');
+            }
+
+            return to_route('modules.documents.index', ['folder' => $r->integer('folder')])
+                ->with('status', 'Đã tải lên '.count($uploaded).' tập tin.');
+        }
+
         $r->validate([
-            'file' => "required|file|max:{$maxKb}|extensions:pdf,txt,md,csv,json,docx,png,jpg,jpeg|mimetypes:application/pdf,text/plain,text/markdown,text/csv,application/json,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/png,image/jpeg,application/zip",
+            'file' => "required|{$allowedRule}",
             'title' => 'required_without:document|nullable|string|max:255',
             'folder' => 'required_without:document|integer',
             'document' => 'nullable|integer',
@@ -581,6 +625,34 @@ final class DocumentsController
         ]));
 
         return $this->open((int) $version->document_id);
+    }
+
+    public function copy(Request $r)
+    {
+        $r->validate([
+            'document' => 'required|integer',
+            'folder' => 'nullable|integer',
+            'title' => 'nullable|string|max:255',
+        ]);
+
+        $copy = $this->documentService->copyDocument(
+            (int) auth()->id(),
+            $r->integer('document'),
+            $r->filled('folder') ? $r->integer('folder') : null,
+            $r->input('title')
+        );
+
+        return $this->open((int) $copy->id)->with('status', 'Đã tạo bản sao tài liệu riêng tư.');
+    }
+
+    public function favorite(Request $r)
+    {
+        $r->validate([
+            'document' => 'required|integer',
+        ]);
+        $starred = $this->documentService->toggleFavorite((int) auth()->id(), $r->integer('document'));
+
+        return back()->with('status', $starred ? 'Đã thêm vào Yêu thích.' : 'Đã bỏ khỏi Yêu thích.');
     }
 
     public function updateDocument(Request $r)
@@ -626,6 +698,7 @@ final class DocumentsController
             'role' => 'nullable|string|max:64',
             'role_name' => 'nullable|string|max:64',
             'actions' => 'nullable',
+            'preset' => 'nullable|in:viewer,editor',
             'expires_at' => 'nullable|date',
             'revoke' => 'nullable|integer',
             'revoke_permission_id' => 'nullable|integer',
@@ -667,7 +740,10 @@ final class DocumentsController
                 ]);
             } else {
                 $subType = (string) ($r->input('subject_type') ?: 'user');
-                $actions = $this->parseGrantActions($r->input('actions'));
+                $preset = $r->input('preset');
+                $actions = (! $r->filled('actions') && $preset !== null)
+                    ? ($preset === 'editor' ? ['view', 'download', 'upload', 'manage'] : ['view', 'download'])
+                    : $this->parseGrantActions($r->input('actions'));
                 if ($subType === 'role') {
                     $roleName = trim((string) ($r->input('role') ?? $r->input('role_name') ?? ''));
                     if ($roleName === '') {

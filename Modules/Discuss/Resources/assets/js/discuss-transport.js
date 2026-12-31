@@ -76,7 +76,7 @@ export function createAdaptiveTransport(options) {
         since_version: String(sinceVersion),
       });
       if (revisionCursor !== null) qs.set('revision_cursor', String(revisionCursor));
-      else if (sinceTime) qs.set('since', String(sinceTime));
+      if (sinceTime) qs.set('since', String(sinceTime));
 
       const res = await fetchFn('/modules/discuss/api/channels/' + String(channelId) + '/sync?' + qs.toString(), {
         headers: { Accept: 'application/json' },

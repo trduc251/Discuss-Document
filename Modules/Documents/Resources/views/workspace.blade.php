@@ -7,41 +7,63 @@
 <style>
 :root{
   --accent:#087468;--accent-hover:#065f55;--soft:#e1f5ee;--soft-2:#eef8f5;
-  --line:#dce3ed;--line-soft:#edf1f6;--bg:#f3f6fa;--card:#ffffff;
-  --ink:#182233;--muted:#5c697d;--danger:#b4232c;--danger-soft:#fff1f2;
-  --warn:#9a5b08;--warn-soft:#fff8e8;--info:#1d4ed8;--info-soft:#eff6ff;
-  --radius:14px;--shadow:0 2px 12px rgba(24,35,56,.05);
+  --line:#dce3ed;--line-soft:#edf1f6;--bg:#eef2f7;--card:#ffffff;--card-2:#f8fafc;
+  --ink:#131c2e;--muted:#51607a;--danger:#b91c1c;--danger-soft:#fef2f2;--danger-border:#fecaca;
+  --warn:#a16207;--warn-soft:#fffbeb;--info:#1d4ed8;--info-soft:#eff6ff;
+  --star:#d97706;--radius:14px;--shadow:0 4px 16px rgba(15,23,42,.06);
+  --input-bg:#ffffff;--input-border:#cbd5e1;--topbar-bg:#ffffff;
+}
+#doc-theme-toggle:checked ~ .doc-app{
+  --accent:#14b8a6;--accent-hover:#2dd4bf;--soft:rgba(20,184,166,.18);--soft-2:rgba(20,184,166,.11);
+  --line:#2a3954;--line-soft:#1e293d;--bg:#0c1220;--card:#131b2c;--card-2:#192338;
+  --ink:#edf2fa;--muted:#a8b7cf;--danger:#fca5a5;--danger-soft:rgba(239,68,68,.16);--danger-border:rgba(248,113,113,.35);
+  --warn:#fcd34d;--warn-soft:rgba(245,158,11,.18);--info:#93c5fd;--info-soft:rgba(59,130,246,.18);
+  --star:#fbbf24;--shadow:0 10px 28px rgba(0,0,0,.38);
+  --input-bg:#0f172a;--input-border:#334155;--topbar-bg:#131b2c;
 }
 *{box-sizing:border-box}
-html,body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.52 "Segoe UI",system-ui,-apple-system,sans-serif}
+html,body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);font:14px/1.52 "Segoe UI",system-ui,-apple-system,sans-serif}
+.doc-sr-toggle{position:fixed;opacity:0;pointer-events:none;width:1px;height:1px}
+.doc-app{min-height:100vh;background:var(--bg);color:var(--ink);transition:background .18s,color .18s}
 a{color:var(--accent);text-decoration:none}
 a:hover{text-decoration:underline}
-a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible,.doc-toggle-lbl:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 h1,h2,h3,h4,p{margin:0;overflow-wrap:anywhere}
-h1{font-size:21px;letter-spacing:-.3px;font-weight:720}
+h1{font-size:21px;letter-spacing:-.3px;font-weight:740}
 h2{font-size:15px;font-weight:700}
-h3{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);font-weight:700}
+h3{font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700}
 small,.hint,time{color:var(--muted);font-size:12.5px}
 hr{border:0;border-top:1px solid var(--line-soft);margin:14px 0}
 form{margin:0}
 
-/* Topbar */
-.topbar{background:#fff;border-bottom:1px solid var(--line);padding:10px 20px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;position:sticky;top:0;z-index:25;box-shadow:0 1px 4px rgba(15,23,42,.03)}
-.brand{display:flex;align-items:center;gap:10px;font-weight:760;font-size:17.5px;color:var(--ink);letter-spacing:-.35px}
-.mark{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#087468,#0d9488);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:700;flex-shrink:0}
-.badge-top{font-size:11px;font-weight:650;padding:2px 8px;border-radius:99px;background:var(--soft);color:var(--accent)}
-.nav{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
-.nav-link{padding:6px 10px;border-radius:8px;color:var(--muted);font-weight:600;transition:background .15s,color .15s}
+/* Topbar (inner container aligned to max-width 1620px on 1920x1080) */
+.topbar{background:var(--topbar-bg);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:25;box-shadow:0 1px 4px rgba(15,23,42,.04)}
+.topbar-inner{max-width:1620px;margin:0 auto;padding:10px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.brand-group{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.brand{display:flex;align-items:center;gap:10px;font-weight:760;font-size:17px;color:var(--ink);letter-spacing:-.3px}
+.brand:hover{text-decoration:none}
+.mark{width:32px;height:32px;border-radius:10px;background:linear-gradient(135deg,#087468,#0d9488);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:15px;flex-shrink:0}
+.doc-toggle-lbl{display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--card-2);color:var(--ink);font-size:12.5px;font-weight:600;cursor:pointer;user-select:none;white-space:nowrap}
+.doc-toggle-lbl:hover{background:var(--soft-2);color:var(--accent)}
+#doc-theme-toggle:checked ~ .doc-app .doc-theme-lbl::after{content:"☀ Sáng";letter-spacing:.01em}
+.doc-theme-lbl::after{content:"☾  Tối";letter-spacing:.01em}
+.nav{display:flex;align-items:center;gap:5px;font-size:13px;color:var(--muted);overflow-x:auto;scrollbar-width:none}
+.nav::-webkit-scrollbar{display:none}
+.nav-link{padding:6px 10px;border-radius:8px;color:var(--muted);font-weight:600;white-space:nowrap;transition:background .15s,color .15s}
 .nav-link:hover{background:var(--soft-2);color:var(--accent);text-decoration:none}
 .nav-link.current{background:var(--soft);color:var(--accent)}
-.nav-user{padding:4px 10px;border-left:1px solid var(--line);color:var(--muted);font-size:12.5px}
+.nav-user{padding:4px 10px;border-left:1px solid var(--line);color:var(--muted);font-size:12.5px;white-space:nowrap}
 
-/* Layout */
-.layout{max-width:1620px;margin:16px auto;padding:0 16px;display:grid;grid-template-columns:272px minmax(0,1fr);gap:16px;align-items:start}
-.layout.has-doc{grid-template-columns:252px minmax(0,1fr) 368px}
+/* Layout + pure-CSS collapsible sidebar */
+.layout{max-width:1620px;margin:16px auto;padding:0 16px 28px;display:grid;grid-template-columns:268px minmax(0,1fr);gap:16px;align-items:stretch;transition:grid-template-columns .18s ease}
+.layout.has-doc{grid-template-columns:248px minmax(0,1fr) 368px}
+#doc-sidebar-toggle:checked ~ .doc-app .layout{grid-template-columns:minmax(0,1fr)}
+#doc-sidebar-toggle:checked ~ .doc-app .layout.has-doc{grid-template-columns:minmax(0,1fr) 368px}
+#doc-sidebar-toggle:checked ~ .doc-app .sidebar{display:none}
+
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);min-width:0}
 .sidebar{padding:14px;position:sticky;top:68px;max-height:calc(100vh - 84px);overflow-y:auto}
-.workspace{overflow:hidden;padding:18px 22px}
+.workspace{overflow:visible;padding:20px 22px;min-height:calc(100vh - 102px)}
 .inspector{padding:14px;position:sticky;top:68px;max-height:calc(100vh - 84px);overflow-y:auto}
 
 /* Controls */
@@ -49,91 +71,152 @@ form{margin:0}
 .spread{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .stack{display:grid;gap:8px;margin:8px 0}
 .grow{flex:1;min-width:120px}
-input,button,textarea,select,.btn{font:inherit;font-size:13px;border:1px solid #cbd5e1;background:#fff;border-radius:9px;padding:7px 11px;color:inherit;max-width:100%;min-width:0;transition:border-color .15s,background .15s,color .15s}
+input,button,textarea,select,.btn{font:inherit;font-size:13px;border:1px solid var(--input-border);background:var(--input-bg);border-radius:9px;padding:7px 11px;color:var(--ink);max-width:100%;min-width:0;transition:border-color .15s,background .15s,color .15s}
 input:focus,textarea:focus,select:focus{border-color:var(--accent)}
 button,.btn{cursor:pointer;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap}
 button:hover,.btn:hover{background:var(--soft-2);color:var(--accent);text-decoration:none}
 button:disabled{opacity:.55;cursor:not-allowed}
 .btn-primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+#doc-theme-toggle:checked ~ .doc-app .btn-primary{color:#052e2b;font-weight:700}
 .btn-primary:hover{background:var(--accent-hover);color:#fff}
-.btn-danger{color:var(--danger);border-color:#f2c6c9;background:#fff}
-.btn-danger:hover{background:var(--danger-soft);color:var(--danger)}
-.btn-quiet{border:0;background:transparent;color:var(--accent);padding:4px 6px;font-size:12.5px}
+#doc-theme-toggle:checked ~ .doc-app .btn-primary:hover{color:#042f2e}
+.btn-filter{background:var(--soft);color:var(--accent);border-color:color-mix(in srgb,var(--accent) 30%,var(--line))}
+.btn-filter:hover{background:var(--accent);color:#fff}
+.btn-danger{color:var(--danger);border-color:var(--danger-border);background:var(--danger-soft)}
+.btn-danger:hover{filter:brightness(.96)}
+.btn-quiet{border:0;background:transparent;color:var(--muted);padding:5px 7px;font-size:12.5px}
+.btn-quiet:hover{background:var(--soft-2);color:var(--accent)}
+.btn-quiet.is-starred,.btn-starred{color:var(--star)!important;border-color:color-mix(in srgb,var(--star) 45%,var(--line))}
 .btn-sm{padding:5px 9px;font-size:12px;border-radius:7px}
-summary{cursor:pointer;font-size:13px;font-weight:650;color:var(--accent);padding:5px 0}
+summary{cursor:pointer;font-size:13px;font-weight:650;color:var(--accent);padding:5px 0;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary::before{content:"▸ ";font-size:11px;opacity:.75}
+details[open]>summary::before{content:"▾ "}
+
+/* Filter bar & layout switcher */
+.doc-filter-form{display:flex;align-items:center;gap:8px;flex-wrap:wrap;width:100%}
+.doc-search-input{flex:1 1 220px;min-width:190px}
+.doc-layout-switch{display:inline-flex;gap:3px;padding:3px;background:var(--card-2);border:1px solid var(--line);border-radius:9px}
+.doc-layout-switch .btn{border:0}
 
 /* Navigation items & tags */
-.nav-item{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:9px;color:var(--ink);font-size:13.5px;margin:2px 0;overflow-wrap:anywhere;transition:background .12s}
+.nav-item{display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:9px;color:var(--ink);font-size:13.5px;margin:2px 0;overflow-wrap:anywhere;transition:background .12s}
 .nav-item:hover,.nav-item.on{background:var(--soft);color:var(--accent);text-decoration:none}
-.nav-item.on{font-weight:650}
-.count{margin-left:auto;font-size:11px;font-weight:700;padding:1px 7px;border-radius:99px;background:#edf1f6;color:var(--muted)}
+.nav-item.on{font-weight:680}
+.nav-glyph{width:18px;text-align:center;font-size:13px;color:var(--muted);flex-shrink:0}
+.nav-item.on .nav-glyph{color:var(--accent)}
+.count{margin-left:auto;font-size:11px;font-weight:700;padding:1px 7px;border-radius:99px;background:var(--card-2);color:var(--muted)}
 .nav-item.on .count{background:var(--accent);color:#fff}
+#doc-theme-toggle:checked ~ .doc-app .nav-item.on .count{color:#052e2b}
 .tag{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:650;padding:2px 8px;border-radius:7px;background:var(--soft);color:var(--accent)}
 .tag-warn{background:var(--warn-soft);color:var(--warn)}
 .tag-danger{background:var(--danger-soft);color:var(--danger)}
 .tag-info{background:var(--info-soft);color:var(--info)}
-.tag-muted{background:#eef1f6;color:var(--muted)}
+.tag-muted{background:var(--card-2);color:var(--muted)}
+.tag-role.role-owner{background:var(--soft);color:var(--accent)}
+.tag-role.role-shared{background:var(--info-soft);color:var(--info)}
 
 /* Banners */
 .notice{padding:10px 20px;font-size:13px;border-bottom:1px solid var(--line)}
 .notice-error{background:var(--danger-soft);color:var(--danger);font-weight:600}
 .notice-ok{background:var(--soft);color:var(--accent);font-weight:600}
-.notice-warn{background:var(--warn-soft);color:var(--warn);border:1px solid #f3d79d;border-radius:10px;margin:10px 0}
-.notice-link{background:var(--info-soft);color:var(--info);border:1px solid #bfdbfe;border-radius:10px;margin:10px 0;word-break:break-all}
+.notice-warn{background:var(--warn-soft);color:var(--warn);border:1px solid color-mix(in srgb,var(--warn) 35%,transparent);border-radius:10px;margin:10px 0}
+.notice-link{background:var(--info-soft);color:var(--info);border:1px solid color-mix(in srgb,var(--info) 30%,transparent);border-radius:10px;margin:10px 0;word-break:break-all}
 
-/* Panels & lists */
-.panel{border:1px solid var(--line);border-radius:12px;padding:13px;margin:10px 0;background:#fff}
-.panel-soft{background:#f8fafc}
-.doc-row{display:flex;align-items:center;gap:12px;padding:12px 10px;border-bottom:1px solid var(--line-soft);border-radius:9px;transition:background .12s}
-.doc-row:hover{background:#f8fafc}
+/* Panels, Dropzone, List & Grid */
+.panel{border:1px solid var(--line);border-radius:12px;padding:13px 15px;margin:10px 0;background:var(--card)}
+.panel-soft{background:var(--card-2)}
+.doc-upload-panel{border-style:dashed}
+.doc-dropzone{position:relative;display:grid;place-items:center;gap:4px;text-align:center;padding:20px 14px;border:2px dashed color-mix(in srgb,var(--accent) 45%,var(--line));border-radius:11px;background:var(--card);cursor:pointer;transition:background .15s,border-color .15s}
+.doc-dropzone:hover,.doc-dropzone:focus-within{background:var(--soft-2);border-color:var(--accent)}
+.doc-drop-title{font-weight:680;color:var(--ink)}
+.doc-dropzone input[type="file"]{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+
+.doc-list{display:grid;gap:2px}
+.doc-row{display:flex;align-items:center;gap:12px;padding:12px 10px;border-bottom:1px solid var(--line-soft);border-radius:9px;transition:background .12s;position:relative}
+.doc-row:hover{background:var(--card-2)}
 .doc-row:last-child{border-bottom:0}
-.doc-icon{width:38px;height:38px;border-radius:10px;background:var(--soft);color:var(--accent);display:flex;align-items:center;justify-content:center;font-weight:700;flex-shrink:0}
+.doc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;margin-top:8px}
+.doc-card{display:flex;flex-direction:column;gap:10px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--card);transition:border-color .15s,transform .15s,box-shadow .15s;position:relative}
+.doc-card .doc-icon{align-self:flex-start;height:30px;padding:0 10px}
+.doc-card p.hint{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.doc-card:hover{border-color:var(--accent);transform:translateY(-2px);box-shadow:var(--shadow)}
+.doc-card .doc-item-actions{margin-top:auto;justify-content:space-between;border-top:1px solid var(--line-soft);padding-top:8px}
+.doc-title-link{color:var(--ink)}
+.doc-title-link:hover{color:var(--accent);text-decoration:none}
+.doc-item-actions{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+
+/* Context menu (<details> pure HTML) */
+.doc-ctx{position:relative}
+.doc-ctx>summary::before{content:""}
+.doc-ctx-menu{position:absolute;right:0;top:100%;margin-top:4px;min-width:176px;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:5px;display:grid;gap:2px;z-index:30}
+.doc-ctx-menu a,.doc-ctx-menu button{width:100%;justify-content:flex-start;border:0;background:transparent;padding:7px 9px;border-radius:7px;color:var(--ink);font-size:12.5px;font-weight:600;text-align:left}
+.doc-ctx-menu a:hover,.doc-ctx-menu button:hover{background:var(--soft-2);color:var(--accent);text-decoration:none}
+
+/* File type badge pills */
+.doc-icon{min-width:42px;height:38px;padding:0 6px;border-radius:10px;background:var(--soft);color:var(--accent);display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:10.5px;letter-spacing:.04em;flex-shrink:0}
+.doc-ext-pdf{background:#fee2e2;color:#b91c1c}
+.doc-ext-docx{background:#dbeafe;color:#1d4ed8}
+.doc-ext-md{background:#e0e7ff;color:#4338ca}
+.doc-ext-txt{background:#f1f5f9;color:#475569}
+.doc-ext-csv,.doc-ext-json{background:#fef3c7;color:#b45309}
+#doc-theme-toggle:checked ~ .doc-app .doc-ext-pdf{background:rgba(239,68,68,.2);color:#fca5a5}
+#doc-theme-toggle:checked ~ .doc-app .doc-ext-docx{background:rgba(59,130,246,.2);color:#93c5fd}
+#doc-theme-toggle:checked ~ .doc-app .doc-ext-md{background:rgba(99,102,241,.22);color:#c7d2fe}
+#doc-theme-toggle:checked ~ .doc-app .doc-ext-txt{background:rgba(148,163,184,.2);color:#cbd5e1}
+
 .breadcrumb{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);margin-bottom:8px}
 .empty{text-align:center;padding:56px 18px;color:var(--muted)}
 .empty .mark{width:50px;height:50px;font-size:22px;margin:0 auto 12px}
 
 /* Markdown & source viewer */
 .viewer-tabs{display:flex;gap:6px;border-bottom:1px solid var(--line);margin:12px 0 10px;padding-bottom:8px;flex-wrap:wrap}
-.md-body,.md-preview{padding:16px 18px;background:#fcfdfe;border:1px solid var(--line-soft);border-radius:10px;overflow:auto;max-height:620px;line-height:1.65;overflow-wrap:anywhere}
+.md-body,.md-preview{padding:16px 18px;background:var(--card-2);border:1px solid var(--line-soft);border-radius:10px;overflow:auto;max-height:620px;line-height:1.65;overflow-wrap:anywhere}
 .md-body h1,.md-body h2,.md-body h3,.md-preview h1,.md-preview h2,.md-preview h3{margin:12px 0 6px;text-transform:none;letter-spacing:0;color:var(--ink)}
 .md-body p,.md-preview p{margin:6px 0}
-.md-body blockquote,.md-preview blockquote{margin:8px 0;padding:6px 12px;border-left:3px solid var(--accent);background:#f3f7f6;color:#3d4b5f}
+.md-body blockquote,.md-preview blockquote{margin:8px 0;padding:6px 12px;border-left:3px solid var(--accent);background:var(--soft-2);color:var(--muted)}
 .md-preview pre,.md-code{background:#18212f;color:#e5edf7;padding:12px;border-radius:8px;overflow:auto;font:12.5px/1.55 Consolas,monospace}
-.md-preview code{background:#eef1f6;padding:1px 5px;border-radius:5px;font:12.5px Consolas,monospace}
+.md-preview code{background:var(--line-soft);padding:1px 5px;border-radius:5px;font:12.5px Consolas,monospace}
 .md-preview pre code{background:transparent;padding:0;color:inherit}
 .md-preview table,.md-table{border-collapse:collapse;width:100%;font-size:12.5px;margin:8px 0}
 .md-preview th,.md-preview td,.md-table th,.md-table td{border:1px solid var(--line);padding:6px 8px;text-align:left}
-.md-preview th,.md-table th{background:#f3f6fa}
-.src-view{background:#f8fafc;border:1px solid var(--line-soft);border-radius:10px;max-height:620px;overflow:auto;font:12.5px/1.6 Consolas,monospace}
+.md-preview th,.md-table th{background:var(--card-2)}
+.src-view{background:var(--card-2);border:1px solid var(--line-soft);border-radius:10px;max-height:620px;overflow:auto;font:12.5px/1.6 Consolas,monospace}
 .src-line{display:grid;grid-template-columns:46px minmax(0,1fr);padding:1px 8px;scroll-margin-top:90px}
-.src-line:target{background:#fff3c4}
-.src-no{color:#8a96a8;text-align:right;padding-right:10px;user-select:none}
+.src-line:target{background:#fef3c7;color:#1f2937}
+.src-no{color:var(--muted);text-align:right;padding-right:10px;user-select:none}
 .src-txt{white-space:pre-wrap;overflow-wrap:anywhere}
 .diff-table{width:100%;border-collapse:collapse;font:12px/1.5 Consolas,monospace}
-.diff-table td{padding:2px 8px;border-bottom:1px solid #f1f4f8;vertical-align:top;white-space:pre-wrap;overflow-wrap:anywhere}
-.diff-added{background:#ecfdf3;color:#14532d}
-.diff-removed{background:#fef2f2;color:#7f1d1d}
+.diff-table td{padding:2px 8px;border-bottom:1px solid var(--line-soft);vertical-align:top;white-space:pre-wrap;overflow-wrap:anywhere}
+.diff-added{background:rgba(16,185,129,.14);color:var(--ink)}
+.diff-removed{background:rgba(239,68,68,.14);color:var(--ink)}
 .split{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:12px}
-.workspace > pre{background:#f8fafc;border:1px solid var(--line-soft);padding:12px;border-radius:9px;max-height:420px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:12.5px/1.55 Consolas,monospace;margin:6px 0}
+.workspace > pre{background:var(--card-2);border:1px solid var(--line-soft);padding:12px;border-radius:9px;max-height:420px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:12.5px/1.55 Consolas,monospace;margin:6px 0}
 
 /* Inspector tabs */
-  .tab-bar{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-bottom:10px}
-  .tab-radio{position:absolute;opacity:0;pointer-events:none}
-  .tab-btn{padding:6px 4px;font-size:11.5px;border-radius:8px;border:1px solid var(--line);background:#f8fafc;color:var(--muted);cursor:pointer;text-align:center;font-weight:650;user-select:none}
-  .tab-btn:hover{background:var(--soft-2);color:var(--accent)}
-  .tab-pane{display:none}
-  #t-classify:checked ~ .tab-bar label[for="t-classify"],
-  #t-metadata:checked ~ .tab-bar label[for="t-metadata"],
-  #t-share:checked ~ .tab-bar label[for="t-share"],
-  #t-versions:checked ~ .tab-bar label[for="t-versions"],
-  #t-manage:checked ~ .tab-bar label[for="t-manage"],
-  #t-audit:checked ~ .tab-bar label[for="t-audit"]{background:var(--accent);color:#fff;border-color:var(--accent)}
-  #t-classify:checked ~ #tab-classify,
-  #t-metadata:checked ~ #tab-metadata,
-  #t-share:checked ~ #tab-share,
-  #t-versions:checked ~ #tab-versions,
-  #t-manage:checked ~ #tab-manage,
-  #t-audit:checked ~ #tab-audit{display:block}
+.tab-bar{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-bottom:10px}
+.tab-radio{position:absolute;opacity:0;pointer-events:none}
+.tab-btn{padding:6px 4px;font-size:11.5px;border-radius:8px;border:1px solid var(--line);background:var(--card-2);color:var(--muted);cursor:pointer;text-align:center;font-weight:650;user-select:none}
+.tab-btn:hover{background:var(--soft-2);color:var(--accent)}
+.tab-pane{display:none}
+#t-classify:checked ~ .tab-bar label[for="t-classify"],
+#t-metadata:checked ~ .tab-bar label[for="t-metadata"],
+#t-share:checked ~ .tab-bar label[for="t-share"],
+#t-versions:checked ~ .tab-bar label[for="t-versions"],
+#t-manage:checked ~ .tab-bar label[for="t-manage"],
+#t-audit:checked ~ .tab-bar label[for="t-audit"]{background:var(--accent);color:#fff;border-color:var(--accent)}
+#doc-theme-toggle:checked ~ .doc-app #t-classify:checked ~ .tab-bar label[for="t-classify"],
+#doc-theme-toggle:checked ~ .doc-app #t-metadata:checked ~ .tab-bar label[for="t-metadata"],
+#doc-theme-toggle:checked ~ .doc-app #t-share:checked ~ .tab-bar label[for="t-share"],
+#doc-theme-toggle:checked ~ .doc-app #t-versions:checked ~ .tab-bar label[for="t-versions"],
+#doc-theme-toggle:checked ~ .doc-app #t-manage:checked ~ .tab-bar label[for="t-manage"],
+#doc-theme-toggle:checked ~ .doc-app #t-audit:checked ~ .tab-bar label[for="t-audit"]{color:#052e2b}
+#t-classify:checked ~ #tab-classify,
+#t-metadata:checked ~ #tab-metadata,
+#t-share:checked ~ #tab-share,
+#t-versions:checked ~ #tab-versions,
+#t-manage:checked ~ #tab-manage,
+#t-audit:checked ~ #tab-audit{display:block}
 .meta-row{display:grid;gap:4px;padding:8px 0;border-bottom:1px solid var(--line-soft)}
 .meta-row:last-child{border-bottom:0}
 
@@ -143,30 +226,45 @@ summary{cursor:pointer;font-size:13px;font-weight:650;color:var(--accent);paddin
   .inspector{grid-column:1 / -1;position:static;max-height:none}
 }
 @media(max-width:820px){
-  .layout,.layout.has-doc{grid-template-columns:1fr;padding:0 10px;margin:10px auto}
-  .topbar{padding:10px 12px}
-  .nav-user{border-left:0;padding-left:0}
-  .workspace{padding:14px}
+  .topbar-inner{padding:8px 12px;flex-wrap:wrap;gap:8px}
+  .nav{width:100%;flex-wrap:wrap;overflow-x:visible;gap:4px 8px;padding-bottom:2px}
+  .nav-link{padding:5px 8px;font-size:12.5px}
+  .nav-user{border-left:0;padding-left:2px;font-size:12px}
+  .layout,.layout.has-doc{grid-template-columns:1fr;padding:0 10px 20px;margin:10px auto}
+  /* Collapse sidebar by default on tablet/mobile so documents appear above the fold; [◧] toggles it open */
+  .sidebar{display:none}
+  #doc-sidebar-toggle:checked ~ .doc-app .sidebar{display:block}
+  .workspace{padding:14px;min-height:auto}
+  .doc-search-input{flex:1 1 100%;min-width:0}
+  .doc-grid{grid-template-columns:1fr}
   input,select,textarea{font-size:15px}
 }
 </style>
 </head>
 <body>
+<input type="checkbox" id="doc-sidebar-toggle" class="doc-sr-toggle" aria-label="Thu gọn thanh bên">
+<input type="checkbox" id="doc-theme-toggle" class="doc-sr-toggle" aria-label="Chuyển giao diện Sáng / Tối">
+<div class="doc-app">
 <header class="topbar">
-  <a class="brand" href="/modules/documents">
-    <span class="mark" aria-hidden="true">▤</span>
-    <span>Documents</span>
-    <span class="badge-top">7 luồng + 2 AI</span>
-  </a>
-  <nav class="nav" aria-label="Điều hướng ERP">
-    <a class="nav-link" href="/">Ứng dụng</a>
-    <a class="nav-link" href="/modules/discuss">Discuss</a>
-    <a class="nav-link current" href="/modules/documents">Documents</a>
-    <a class="nav-link" href="/modules/documents/ai/demo">AI Demo</a>
-    <a class="nav-link" href="/modules/documents/examples">Bài mẫu</a>
-    <span class="nav-user">{{ auth()->user()->email }}</span>
-    <form method="post" action="/logout">@csrf<button class="btn-quiet">Đăng xuất</button></form>
-  </nav>
+  <div class="topbar-inner">
+    <div class="brand-group">
+      <label for="doc-sidebar-toggle" class="doc-toggle-lbl" title="Thu gọn / mở rộng thanh bên">◧</label>
+      <a class="brand" href="/modules/documents">
+        <span class="mark" aria-hidden="true">D</span>
+        <span>Documents</span>
+      </a>
+    </div>
+    <nav class="nav" aria-label="Điều hướng ERP">
+      <a class="nav-link" href="/">Ứng dụng</a>
+      <a class="nav-link" href="/modules/discuss">Discuss</a>
+      <a class="nav-link current" href="/modules/documents">Documents</a>
+      <a class="nav-link" href="/modules/documents/ai/demo">AI Demo</a>
+      <a class="nav-link" href="/modules/documents/examples">Bài mẫu</a>
+      <label for="doc-theme-toggle" class="doc-toggle-lbl doc-theme-lbl" title="Đổi giao diện Sáng / Tối"></label>
+      <span class="nav-user">{{ auth()->user()->email }}</span>
+      <form method="post" action="/logout">@csrf<button class="btn-quiet">Đăng xuất</button></form>
+    </nav>
+  </div>
 </header>
 
 @if ($errors->any())
@@ -234,7 +332,16 @@ summary{cursor:pointer;font-size:13px;font-weight:650;color:var(--accent);paddin
               @if ($selected->change_note) · {{ $selected->change_note }} @endif
             </p>
           </div>
-          <a class="btn btn-primary btn-sm" href="/modules/documents/versions/{{ $selected->id }}">↓ Tải bản gốc</a>
+          <div class="row">
+            @if (! $trashed)
+              @php $isFav = in_array((int) $document->id, $favoriteIds ?? [], true); @endphp
+              <form method="post" action="/modules/documents/favorite">@csrf
+                <input type="hidden" name="document" value="{{ $document->id }}">
+                <button class="btn btn-sm {{ $isFav ? 'btn-starred' : '' }}" title="{{ $isFav ? 'Bỏ yêu thích' : 'Thêm yêu thích' }}">{{ $isFav ? '★ Đã thích' : '☆ Yêu thích' }}</button>
+              </form>
+            @endif
+            <a class="btn btn-primary btn-sm" href="/modules/documents/versions/{{ $selected->id }}">↓ Tải bản gốc</a>
+          </div>
         </div>
 
         <details style="margin-top:6px">
@@ -335,6 +442,10 @@ summary{cursor:pointer;font-size:13px;font-weight:650;color:var(--accent);paddin
               Thùng rác
             @elseif ($archived)
               Đã lưu trữ
+            @elseif ($scope === 'starred')
+              Tài liệu yêu thích
+            @elseif ($scope === 'recent')
+              Tài liệu gần đây
             @elseif ($scope === 'shared')
               Được chia sẻ với tôi
             @else
@@ -351,17 +462,22 @@ summary{cursor:pointer;font-size:13px;font-weight:650;color:var(--accent);paddin
           @endif
         </div>
 
-        <form method="get" class="row">
+        <form method="get" class="row doc-filter-form">
           @if ($folder)<input type="hidden" name="folder" value="{{ $folder->id }}">@endif
           @if ($scope)<input type="hidden" name="scope" value="{{ $scope }}">@endif
-          <input type="search" name="q" placeholder="Tìm theo tên, mã, tên tệp..." value="{{ request('q') }}">
+          @if (($layout ?? 'list') === 'grid')<input type="hidden" name="layout" value="grid">@endif
+          <input class="doc-search-input" type="search" name="q" placeholder="Tìm tên, mã, tệp..." value="{{ request('q') }}">
           <select name="doc_type" aria-label="Loại tài liệu">
             <option value="">Mọi loại</option>
             @foreach (['invoice' => 'Hóa đơn', 'purchase_order' => 'Đơn mua', 'contract' => 'Hợp đồng', 'meeting_minutes' => 'Biên bản', 'hr_policy' => 'Nhân sự', 'technical_spec' => 'Kỹ thuật'] as $k => $lbl)
               <option value="{{ $k }}" @selected(request('doc_type') === $k)>{{ $lbl }}</option>
             @endforeach
           </select>
-          <button>Lọc</button>
+          <button class="btn-filter">Lọc</button>
+          <div class="doc-layout-switch" role="group" aria-label="Chế độ hiển thị">
+            <a class="btn btn-sm {{ ($layout ?? 'list') === 'list' ? 'btn-primary' : '' }}" href="{{ request()->fullUrlWithQuery(['layout' => 'list']) }}" title="Danh sách">☰</a>
+            <a class="btn btn-sm {{ ($layout ?? 'list') === 'grid' ? 'btn-primary' : '' }}" href="{{ request()->fullUrlWithQuery(['layout' => 'grid']) }}" title="Lưới">⊞</a>
+          </div>
         </form>
       </div>
 
@@ -378,12 +494,12 @@ summary{cursor:pointer;font-size:13px;font-weight:650;color:var(--accent);paddin
       @endphp
 
       @if (count($ownedFolders) && ! $scope && (! $folder || $folderOwner))
-        <details class="panel panel-soft" @if (! $documents->count() && ! request('q')) open @endif>
-          <summary>＋ Tải tài liệu mới (DOC-MF-02)</summary>
+        <details class="panel panel-soft doc-upload-panel" @if (! $documents->count() && ! request('q')) open @endif>
+          <summary>Tải lên tài liệu (1 hoặc nhiều tệp)</summary>
           <form method="post" class="stack" enctype="multipart/form-data" action="/modules/documents/upload">@csrf
             <input type="hidden" name="request_id" value="{{ Str::uuid() }}">
             <div class="row">
-              <input class="grow" name="title" placeholder="Tiêu đề tài liệu" maxlength="255" required>
+              <input class="grow" name="title" placeholder="Tiêu đề (để trống nếu tải nhiều tệp)" maxlength="255">
               <select class="grow" name="folder" aria-label="Thư mục" required>
                 @foreach ($folderOptions->where('owner_id', auth()->id()) as $f)
                   <option value="{{ $f->id }}" @selected($folder?->id == $f->id)>{{ str_repeat('· ', $f->depth).$f->name }}</option>
@@ -395,11 +511,15 @@ summary{cursor:pointer;font-size:13px;font-weight:650;color:var(--accent);paddin
                 <option value="public">Công khai</option>
               </select>
             </div>
-            <div class="row">
-              <input class="grow" type="file" aria-label="Tệp" name="file" accept=".md,.txt,.csv,.json,.docx,.pdf,.png,.jpg,.jpeg" required>
+            <label class="doc-dropzone">
+              <span class="doc-drop-title">Kéo thả tệp vào đây hoặc nhấn để chọn (tối đa 10 tệp)</span>
+              <span class="hint">TXT, MD, CSV, JSON, DOCX, PDF, PNG, JPG · tối đa 10 MB/tệp</span>
+              <input type="file" aria-label="Tệp" name="files[]" multiple accept=".md,.txt,.csv,.json,.docx,.pdf,.png,.jpg,.jpeg" required>
+            </label>
+            <div class="spread">
+              <small>Xử lý trích xuất văn bản & AI chạy nền an toàn.</small>
               <button class="btn-primary">Tải lên</button>
             </div>
-            <small>Hỗ trợ TXT, MD, CSV, JSON, DOCX, PDF, PNG, JPG · tối đa 10 MB · Parse chạy nền an toàn.</small>
           </form>
         </details>
       @endif
@@ -422,14 +542,19 @@ summary{cursor:pointer;font-size:13px;font-weight:650;color:var(--accent);paddin
         </div>
       @endif
 
+      <div class="{{ ($layout ?? 'list') === 'grid' && ! $trashed ? 'doc-grid' : 'doc-list' }}">
       @forelse ($documents as $doc)
-        <div class="doc-row">
-          <div class="doc-icon" aria-hidden="true">▤</div>
-          <div class="grow">
+        @php
+          $extBadge = strtoupper((string) pathinfo((string) ($doc->currentVersion?->original_filename ?? ''), PATHINFO_EXTENSION)) ?: 'FILE';
+          $isStarred = in_array((int) $doc->id, $favoriteIds ?? [], true);
+        @endphp
+        <div class="{{ ($layout ?? 'list') === 'grid' && ! $trashed ? 'doc-card' : 'doc-row' }}">
+          <div class="doc-icon doc-ext-{{ strtolower($extBadge) }}" aria-hidden="true">{{ mb_substr($extBadge, 0, 4) }}</div>
+          <div class="grow" style="min-width:0">
             @if ($archived || $trashed)
               <b>{{ $doc->title }}</b>
             @else
-              <a href="?document={{ $doc->id }}"><b>{{ $doc->title }}</b></a>
+              <a class="doc-title-link" href="?document={{ $doc->id }}"><b>{{ $doc->title }}</b></a>
             @endif
             <p class="hint">
               {{ $doc->currentVersion?->original_filename }}
@@ -438,7 +563,7 @@ summary{cursor:pointer;font-size:13px;font-weight:650;color:var(--accent);paddin
               @if ($doc->trash_reason) · Lý do: {{ $doc->trash_reason }} @endif
             </p>
           </div>
-          <div class="row">
+          <div class="row doc-item-actions">
             @if ($doc->doc_type_code)<span class="tag tag-info">{{ $doc->doc_type_code }}</span>@endif
             @if ($doc->retention_hold)<span class="tag tag-warn">Retention Hold</span>@endif
             @if ($doc->status->value === 'pending_purge')<span class="tag tag-danger">Chờ xóa</span>@endif
@@ -462,7 +587,31 @@ summary{cursor:pointer;font-size:13px;font-weight:650;color:var(--accent);paddin
                 </form>
               </details>
             @elseif (! $trashed)
-              <small>{{ $doc->owner_id == auth()->id() ? 'Của tôi' : 'Được chia sẻ' }}</small>
+              <form method="post" action="/modules/documents/favorite">@csrf
+                <input type="hidden" name="document" value="{{ $doc->id }}">
+                <button class="btn-quiet btn-sm {{ $isStarred ? 'is-starred' : '' }}" title="{{ $isStarred ? 'Bỏ yêu thích' : 'Yêu thích' }}">{{ $isStarred ? '★' : '☆' }}</button>
+              </form>
+              <details class="doc-ctx">
+                <summary class="btn btn-quiet btn-sm" aria-label="Thao tác">⋯</summary>
+                <div class="doc-ctx-menu">
+                  <a href="?document={{ $doc->id }}">Mở xem trước</a>
+                  @if ($doc->currentVersion)
+                    <a href="/modules/documents/versions/{{ $doc->currentVersion->id }}">Tải bản gốc</a>
+                  @endif
+                  <form method="post" action="/modules/documents/copy">@csrf
+                    <input type="hidden" name="document" value="{{ $doc->id }}">
+                    <button type="submit">Sao chép bản riêng</button>
+                  </form>
+                  @if ($doc->owner_id == auth()->id())
+                    <form method="post" action="/modules/documents/trash">@csrf
+                      <input type="hidden" name="document" value="{{ $doc->id }}">
+                      <input type="hidden" name="reason" value="Đưa vào thùng rác từ danh sách">
+                      <button type="submit" style="color:var(--danger)">Chuyển thùng rác</button>
+                    </form>
+                  @endif
+                </div>
+              </details>
+              <span class="tag tag-role {{ $doc->owner_id == auth()->id() ? 'role-owner' : 'role-shared' }}">{{ $doc->owner_id == auth()->id() ? 'Chủ sở hữu' : 'Được chia sẻ' }}</span>
             @endif
           </div>
         </div>
@@ -475,6 +624,7 @@ summary{cursor:pointer;font-size:13px;font-weight:650;color:var(--accent);paddin
           @endif
         </div>
       @endforelse
+      </div>
 
       <div class="spread" style="margin-top:12px">
         @if ($documents->previousPageUrl())<a href="{{ $documents->previousPageUrl() }}">← Trước</a>@else<span></span>@endif
@@ -487,6 +637,6 @@ summary{cursor:pointer;font-size:13px;font-weight:650;color:var(--accent);paddin
     @include('documents::partials.inspector_panel')
   @endif
 </main>
-
+</div>
 </body>
 </html>

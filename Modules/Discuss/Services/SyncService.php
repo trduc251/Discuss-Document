@@ -25,6 +25,7 @@ final class SyncService
      */
     public function state(int $userId): array
     {
+        $this->touchPresence($userId);
         $channels = $this->access->joinedChannelsQuery($userId)
             ->with('directPair')
             ->orderByDesc('updated_at')
@@ -76,14 +77,18 @@ final class SyncService
 
         // Resolve peer names for DM channels in one query.
         $dmPeerIds = [];
+        $dmPeerMap = [];
         foreach ($channels as $c) {
             if ($c->isDirect() && $c->directPair) {
-                $dmPeerIds[] = (int) ($c->directPair->user_low_id === $userId ? $c->directPair->user_high_id : $c->directPair->user_low_id);
+                $pid = (int) ($c->directPair->user_low_id === $userId ? $c->directPair->user_high_id : $c->directPair->user_low_id);
+                $dmPeerIds[] = $pid;
+                $dmPeerMap[(int) $c->id] = $pid;
             }
         }
         $peerNames = $dmPeerIds !== []
             ? User::query()->whereIn('id', array_unique($dmPeerIds))->pluck('name', 'id')->all()
             : [];
+        $onlinePeers = $this->onlineUserIds(array_values(array_unique($dmPeerIds)));
 
         $grouped = ['public' => [], 'private' => [], 'direct' => []];
         foreach ($channels as $c) {
@@ -103,6 +108,8 @@ final class SyncService
                 'unread_messages' => (int) ($unreadMessages[$cid] ?? 0),
                 'has_avatar' => $c->avatar_path !== null,
                 'avatar_url' => $c->avatar_path ? route('modules.discuss.channels.avatar', ['id' => $cid]) : null,
+                'peer_user_id' => $dmPeerMap[$cid] ?? null,
+                'peer_online' => isset($dmPeerMap[$cid]) ? in_array($dmPeerMap[$cid], $onlinePeers, true) : null,
             ];
 
             if ($c->kind === ChannelKind::Direct) {
@@ -133,6 +140,7 @@ final class SyncService
         int $limit = 40
     ): array {
         $locked = $this->access->requireActiveChannel((int) $channel->id, $viewerId, false, true);
+        $this->touchPresence($viewerId, (int) $locked->id);
         $size = max(1, min(100, $limit));
         $hasMoreBefore = false;
         $hasMoreAfter = false;
@@ -204,6 +212,7 @@ final class SyncService
         ?int $revisionCursor = null
     ): array {
         $locked = $this->access->requireActiveChannel((int) $channel->id, $viewerId, false, true);
+        $this->touchPresence($viewerId, (int) $locked->id);
 
         $started = now()->toIso8601String();
         $newRows = $locked->messages()->with(['attachments', 'replyTo'])
@@ -233,6 +242,17 @@ final class SyncService
                 ->where('id', '<=', $afterId > 0 ? $afterId : PHP_INT_MAX)
                 ->where('updated_at', '>=', $sinceDt)->orderBy('updated_at')->orderBy('id')->limit(50)->get();
         }
+        // Also pick up reaction/pin metadata updates even when revision_cursor mode is active.
+        if ($revisionCursor !== null && $sinceIso !== null && trim($sinceIso) !== '') {
+            $sinceDt = CarbonImmutable::parse($sinceIso)->setTimezone(config('app.timezone'))->subSecond();
+            $metaUpdated = $locked->messages()->with(['attachments', 'replyTo'])
+                ->where('id', '<=', $afterId > 0 ? $afterId : PHP_INT_MAX)
+                ->where('updated_at', '>=', $sinceDt)
+                ->orderBy('updated_at')->orderBy('id')->limit(50)->get();
+            if ($metaUpdated->isNotEmpty()) {
+                $updatedRows = $updatedRows->concat($metaUpdated)->unique('id')->sortBy('id')->values();
+            }
+        }
 
         $retractedIds = $revisionCursor === null ? $locked->messages()
             ->where('status', MessageStatus::Retracted->value)
@@ -247,6 +267,14 @@ final class SyncService
         $joinedIds = $this->access->joinedChannelsQuery($viewerId)->pluck('id')->map(fn ($id) => (int) $id)->all();
         $unreadTotal = $this->notifications->unreadTotalForUser($viewerId, $joinedIds);
         $channelUnread = $this->notifications->unreadTotalForUser($viewerId, [(int) $locked->id]);
+        $memberIds = DB::table('dsc_channel_members')
+            ->where('channel_id', $locked->id)
+            ->where('status', ChannelMemberStatus::Active->value)
+            ->pluck('user_id')->map(fn ($id) => (int) $id)->all();
+        $pinnedCount = (int) $locked->messages()
+            ->whereNotNull('pinned_at')
+            ->where('status', '!=', MessageStatus::Retracted->value)
+            ->count();
 
         return [
             'channel' => [
@@ -255,10 +283,12 @@ final class SyncService
                 'visibility' => $locked->visibility->value,
                 'row_version' => (int) $locked->row_version,
                 'archived' => $locked->archived_at !== null,
+                'pinned_count' => $pinnedCount,
             ],
             'channel_changed' => $sinceVersion !== null && (int) $locked->row_version !== $sinceVersion,
             'unread_total' => $unreadTotal,
             'channel_unread' => $channelUnread,
+            'online_user_ids' => $this->onlineUserIds($memberIds),
             'messages' => $this->messages->formatCollection($locked, $newRows, $viewerId),
             'updated_messages' => $this->messages->formatCollection($locked, $updatedRows, $viewerId),
             'retracted_ids' => $retractedIds,
@@ -269,9 +299,53 @@ final class SyncService
         ];
     }
 
+    public function touchPresence(int $userId, ?int $channelId = null): void
+    {
+        if ($userId <= 0) {
+            return;
+        }
+        $now = now();
+        Cache::put("discuss:presence:{$userId}", $now->timestamp, 45);
+        // Throttle DB heartbeat writes (once per 15s per user) to avoid SQLite write contention.
+        if (Cache::add("discuss:presence_db:{$userId}", 1, 15)) {
+            $query = DB::table('dsc_channel_members')
+                ->where('user_id', $userId)
+                ->where('status', ChannelMemberStatus::Active->value);
+            if ($channelId !== null) {
+                $query->where('channel_id', $channelId);
+            }
+            $query->update(['last_seen_at' => $now]);
+        }
+    }
+
+    public function isUserOnline(int $userId): bool
+    {
+        $ts = Cache::get("discuss:presence:{$userId}");
+
+        return is_numeric($ts) && (time() - (int) $ts) <= 45;
+    }
+
+    /**
+     * @param  array<int, int>  $userIds
+     * @return array<int, int>
+     */
+    public function onlineUserIds(array $userIds): array
+    {
+        $online = [];
+        foreach (array_unique($userIds) as $uid) {
+            $id = (int) $uid;
+            if ($id > 0 && $this->isUserOnline($id)) {
+                $online[] = $id;
+            }
+        }
+
+        return $online;
+    }
+
     public function markTyping(Channel $channel, User $actor): void
     {
         $actorId = (int) $actor->id;
+        $this->touchPresence($actorId, (int) $channel->id);
         $locked = $this->access->requireActiveChannel((int) $channel->id, $actorId, false, false);
         $ttl = max(3, (int) config('discuss.typing.ttl_seconds', 6));
         $key = $this->typingCacheKey((int) $locked->id);

@@ -3,6 +3,7 @@
   <div class="dsc-tabs" role="tablist" aria-label="Chi tiết kênh">
     <button type="button" class="dsc-tab on" data-tab="info" role="tab">Thông tin</button>
     <button type="button" class="dsc-tab" data-tab="members" role="tab">Thành viên</button>
+    <button type="button" class="dsc-tab" data-tab="pins" role="tab">Ghim</button>
     <button type="button" class="dsc-tab" data-tab="files" role="tab">Tệp</button>
     <button type="button" class="dsc-tab" data-tab="notif" role="tab">Thông báo</button>
     <button type="button" class="dsc-tab" data-tab="thread" role="tab">Luồng</button>
@@ -88,10 +89,13 @@
         @php($mRole = $memberRoles[$id] ?? 'member')
         <div class="panel spread" style="margin:0">
           <div class="row">
-            <span class="avatar" style="width:28px;height:28px;font-size:12px">{{ mb_strtoupper(mb_substr($name, 0, 1)) }}</span>
+            <span class="avatar dsc-avatar-wrap" style="width:28px;height:28px;font-size:12px">
+              {{ mb_strtoupper(mb_substr($name, 0, 1)) }}
+              <span class="dsc-presence-dot {{ in_array((int) $id, $onlineUserIds ?? [], true) ? 'online' : '' }}" data-member-presence="{{ $id }}" title="{{ in_array((int) $id, $onlineUserIds ?? [], true) ? 'Trực tuyến' : 'Ngoại tuyến' }}"></span>
+            </span>
             <div>
               <div><b>{{ $name }}</b></div>
-              <small>{{ $mRole === 'owner' ? 'Chủ kênh' : ($mRole === 'moderator' ? 'Điều phối' : 'Thành viên') }}</small>
+              <small>{{ $mRole === 'owner' ? 'Chủ kênh' : ($mRole === 'moderator' ? 'Điều phối' : 'Thành viên') }} · <span data-member-status="{{ $id }}">{{ in_array((int) $id, $onlineUserIds ?? [], true) ? 'Trực tuyến' : 'Ngoại tuyến' }}</span></small>
             </div>
           </div>
           <div class="row" style="gap:4px">
@@ -126,6 +130,14 @@
         <button class="primary">Mời vào kênh</button>
       </form>
     @endif
+  </div>
+
+  <!-- Tab: Pinned Messages -->
+  <div class="dsc-tab-body" data-tab-body="pins">
+    <h3>Tin nhắn đã ghim</h3>
+    <div id="dsc-pins-list" class="stack">
+      <p class="hint">Nhấn tab này để xem các tin nhắn đã ghim trong kênh.</p>
+    </div>
   </div>
 
   <!-- Tab: Shared Files -->

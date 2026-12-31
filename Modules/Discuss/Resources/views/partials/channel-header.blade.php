@@ -12,7 +12,7 @@
           @if($channel->archived_at)
             <span class="tag warn">Đã lưu trữ</span>
           @elseif($channel->isDirect())
-            <span class="tag">Tin nhắn cá nhân</span>
+            <span class="tag"><span class="dsc-presence-dot {{ !empty($dmPeerOnline[$channel->id]) ? 'online' : '' }}" id="dsc-header-presence"></span> {{ !empty($dmPeerOnline[$channel->id]) ? 'Trực tuyến' : 'Ngoại tuyến' }}</span>
           @elseif($channel->isPublic())
             <span class="tag ok">Công khai</span>
           @else
@@ -27,11 +27,12 @@
     <div class="row">
       @if($scope === 'channel' && !$hasSearch && $messages->onFirstPage())
         <button type="button" class="quiet" id="poll-refresh">Làm mới</button>
-        <label class="hint" style="display:flex;align-items:center;gap:4px">
+        <label class="dsc-auto-poll">
           <input type="checkbox" id="poll-auto"> Tự làm mới
         </label>
         <small class="hint" id="poll-status" aria-live="polite"></small>
       @endif
+      <button type="button" class="quiet" id="dsc-toggle-pins" title="Xem tin nhắn đã ghim" @if(($pinnedCount ?? 0) === 0) hidden @endif>📌 <span id="dsc-pinned-count">{{ $pinnedCount ?? 0 }}</span> đã ghim</button>
       <button type="button" class="quiet" id="dsc-toggle-search" aria-controls="dsc-search-form" aria-expanded="false">Tìm kiếm</button>
       <button type="button" class="quiet" id="dsc-toggle-right" aria-controls="dsc-right">Thông tin</button>
     </div>
