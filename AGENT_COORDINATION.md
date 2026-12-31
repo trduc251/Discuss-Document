@@ -3,8 +3,8 @@
 - **Repository chính thức:** `C:\workspace\ERP-Local\Discuss-Document`
 - **Runtime dùng chung:** `C:\workspace\ERP-Local\PrivateCore\Runtime`
 - **Nhánh Git đang làm việc:** `upgrade/final-completion` (tạo từ `integration/fullstack-upgrade @ 795b5a9`)
-- **Commit HEAD gần nhất (trước khi cập nhật):** `3ae387b` (Stage 3 Discuss xong; chuẩn bị commit Stage 4 Documents)
-- **Cập nhật lần cuối:** 2026-12-31 (sau khi hoàn tất Giai đoạn 4 — Documents Module)
+- **Commit HEAD gần nhất (trước khi cập nhật):** `71cdf79` (Stage 4 Documents xong; chuẩn bị commit Stage 5 Security/DB)
+- **Cập nhật lần cuối:** 2026-12-31 (sau khi hoàn tất Giai đoạn 5 — Rà soát bảo mật & database)
 - **Thư mục sao lưu an toàn (ngoài Git):** `C:\workspace\ERP-Local\backup-final-upgrade-20261231\` (`env.bak`, `database.sqlite`, `ai-checkpoints-v1/`)
 
 > **Quy tắc phối hợp bắt buộc cho mọi Agent:**
@@ -54,7 +54,7 @@
 
 ## 2. Những công việc đang thực hiện (Antigravity)
 
-- **Giai đoạn 5 — Rà soát bảo mật & database:** Chạy 2 migration additive mới lên `PrivateCore/Runtime`, kiểm tra `integrity_check` / `foreign_key_check`, test rollback `up → down → up` trên SQLite `:memory:`, kiểm tra tĩnh XSS/SQLi/boundary/secrets/SQL portability, xuất `reports/final-upgrade/SECURITY_REPORT.md`.
+- **Giai đoạn 7 — Gói triển khai Docker production (`deploy/docker/`):** (làm trước Giai đoạn 6 để tránh xung đột với Track C3 mà Codex đang làm) tạo Dockerfile, compose.yaml, nginx/php/opcache/backup/restore và `DEPLOYMENT_REPORT.md`.
 
 ---
 
@@ -62,7 +62,7 @@
 
 - [x] **Giai đoạn 3:** Hoàn thiện Discuss Module (Forward, Soft Delete/Restore, Reply Suggestions, Reverb Presence prep, UI/UX)
 - [x] **Giai đoạn 4:** Hoàn thiện Documents Module (Quota dung lượng, Tag tự do `doc_tags`, lọc nâng cao, Share Link password + `access_count`, Bulk Actions thuần HTML5, PDF `/FlateDecode` + OCR hook, sửa mobile `360px`/`390px`)
-- [ ] **Giai đoạn 5:** Rà soát bảo mật & database (`up → down → up`, XSS/SQLi/boundary/secrets/SQL portability, `SECURITY_REPORT.md`)
+- [x] **Giai đoạn 5:** Rà soát bảo mật & database (`up → down → up`, XSS/SQLi/boundary/secrets/SQL portability, `SECURITY_REPORT.md`)
 - [ ] **Giai đoạn 6:** Kiểm tra hiệu năng O(1) SQL + load test cô lập 10→25→50→100 CCU (`PERFORMANCE_REPORT.md`)
 - [ ] **Giai đoạn 7:** Bộ cấu hình Docker Compose production (`deploy/docker/`, `DEPLOYMENT_REPORT.md`)
 - [ ] **Giai đoạn 8:** Kiểm thử toàn diện (tất cả 21 + 2 PHP suites mới, JS tests, Python AI, Chrome CDP E2E 5 viewports `360/390/768/1366/1920` × 4 tài khoản, `TEST_REPORT.md`)
@@ -122,7 +122,8 @@
   - `e179434` — `feat(stage-2): template-disjoint AI v2 upgrade, real-data ingestion kit, override UI, and 5 AI reports`
   - `b2f41fd` — `docs: add AGENT_COORDINATION.md for Antigravity and ChatGPT Codex`
   - `3ae387b` — `feat(stage-3): Discuss forward message, channel soft-delete/restore, offline reply suggestions, and Reverb presence channel`
-  - *(commit hiện tại)* — `feat(stage-4): Documents storage quota, freeform tags, advanced filters, password share links, bulk actions, PDF FlateDecode, and mobile wrap fix`
+  - `71cdf79` — `feat(stage-4): Documents storage quota, freeform tags, advanced filters, password share links, bulk actions, PDF FlateDecode, and mobile wrap fix`
+  - *(commit hiện tại)* — `docs(stage-5): Security & DB audit report, verified migrations and rollback`
 - **Uncommitted có chủ đích:** `reports/independent-audit-20261231/` (giữ nguyên làm mốc tham chiếu chỉ đọc).
 
 ---

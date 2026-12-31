@@ -35,3 +35,9 @@
 - Bổ sung route có rate limit: `POST /bulk`, `POST /tags`, `POST /tags/detach`, `POST /s/{token}/unlock` cùng bộ lọc nâng cao (`ext`, `tag`, `date_from`, `date_to`, `creator`, `sort`, `in_content`).
 - Cập nhật 4 Blade views (`workspace`, `partials/sidebar`, `partials/inspector_panel`, `share_link`) giữ nguyên invariant **`0 <script>`**, **`0 <svg>`**, `{!! !!}` chỉ `["$renderedCompare", "$renderedPreview"]`; sửa BUG-12 responsive mobile `<=520px`; sửa khoảng trắng `@if`/`@endif` ở `share_link.blade.php`.
 - **Kiểm chứng:** `sync-erp.php --apply` (`0 xung đột`), `documents_core` PASS 138, `documents_extended` PASS 155, `documents_phase14_features` PASS 29, `ai_demo` PASS 102, `check` PASS 66, `sync` OK.
+
+## Giai đoạn 5 — Rà soát Bảo mật & Database (2026-12-31)
+- Áp dụng 2 migration additive lên `PrivateCore/Runtime/database/database.sqlite` (`2026_12_31_000003_documents_tags_quota_and_share_password` `30.59ms`, `2026_12_31_000004_discuss_forward_and_soft_delete` `29.86ms`) + `permission:cache-reset`.
+- Kiểm chứng live DB `PRAGMA integrity_check = ok`, `PRAGMA foreign_key_check = 0`, và rollback `up → down → up` SQLite `:memory:` với `foreign_key_constraints=true` PASS.
+- Quét tĩnh: `BOUNDARY_DSC=0`, `BOUNDARY_DOC=0`, `DOM_SINKS=0`, `POST_FORMS=59 / MISSING_CSRF=0`, `HYGIENE=0`, `SECRETS=0`, Documents **20** route có rate-limit & Discuss **5** route có rate-limit.
+- Phát hiện portability PostgreSQL tại `DocumentsController.php:302` (`value_json LIKE ?`) và ghi nhận trung thực trong `reports/final-upgrade/SECURITY_REPORT.md`.
