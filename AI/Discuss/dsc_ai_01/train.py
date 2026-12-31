@@ -19,6 +19,7 @@ from common.text_utils import (  # noqa: E402
     char_ngrams,
     l2_normalize,
     macro_f1,
+    normalize_chat_abbrevs,
     read_json,
     sha256_file,
     softmax,
@@ -29,12 +30,12 @@ from common.text_utils import (  # noqa: E402
 from dsc_ai_01.dataset import ART_DIR, CLASSES, DATA_DIR  # noqa: E402
 
 CKPT_DIR = ROOT / "checkpoints" / "dsc_ai_01"
-MODEL_VERSION = "dsc-ai-01-softmax-salience-v1.0"
+MODEL_VERSION = "dsc-ai-01-softmax-salience-v2.0"
 
-JOKE_CUES = (":))", "haha", "đùa", "dua thoi", "cười xỉu", "cuoi xiu", "cà phê", "ca phe", "ăn cơm", "an com", "lag", "cầu nguyện", "cau nguyen")
-NEGATION_CUES = ("chưa đồng ý", "chua dong y", "không đồng ý", "khong dong y", "không chốt", "khong chot", "chưa chốt", "chua chot", "chưa hề", "chua he", "chưa rõ", "chua ro", "đừng", "dung hieu")
-REVISION_CUES = ("đính chính", "dinh chinh", "dời", "doi lich", "doi buoi", "hủy", "huy quyet dinh", "hoãn", "hoan phat hanh", "thay đổi", "thay doi", "rút lại", "rut lai", "sửa lại", "sua lai", "không dùng bản", "khong dung ban")
-DECISION_CUES = ("chốt", "thống nhất", "quyết định", "đã duyệt", "kết luận", "đồng ý dùng", "đóng hạng mục")
+JOKE_CUES = (":))", "haha", "đùa", "dua thoi", "cười xỉu", "cuoi xiu", "cà phê", "ca phe", "ăn cơm", "an com", "lag", "cầu nguyện", "cau nguyen", "xem phim", "ngu quen", "banh mi", "tra sua")
+NEGATION_CUES = ("chưa đồng ý", "chua dong y", "không đồng ý", "khong dong y", "không chốt", "khong chot", "chưa chốt", "chua chot", "chưa hề", "chua he", "chưa rõ", "chua ro", "đừng", "dung hieu", "phản đối", "phan doi", "chưa thể", "chua the", "chưa ổn", "chua on", "ko dong tinh", "khong dong tinh")
+REVISION_CUES = ("đính chính", "dinh chinh", "dời", "doi lich", "doi buoi", "hủy", "huy quyet dinh", "hoãn", "hoan phat hanh", "thay đổi", "thay doi", "rút lại", "rut lai", "sửa lại", "sua lai", "không dùng bản", "khong dung ban", "điều chỉnh", "dieu chinh", "đổi giờ", "doi gio")
+DECISION_CUES = ("chốt", "thống nhất", "nhất trí", "quyết định", "đã duyệt", "phê duyệt", "kết luận", "đồng ý dùng", "đóng hạng mục", "chot", "thong nhat", "nhat tri", "phe duyet", "duyet luon")
 
 
 def featurize_message(
@@ -44,8 +45,8 @@ def featurize_message(
 ) -> Dict[str, float]:
     body = str(msg.get("body", "")).strip()
     low = body.lower()
-    norm = strip_accents(low)
-    toks_plain = tokenize(body, keep_accents=False)
+    norm = normalize_chat_abbrevs(body)
+    toks_plain = tokenize(norm, keep_accents=False)
     toks_acc = tokenize(body, keep_accents=True)
 
     feats: Dict[str, float] = {}

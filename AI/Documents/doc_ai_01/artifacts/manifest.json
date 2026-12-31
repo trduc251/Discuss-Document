@@ -1,7 +1,8 @@
 {
   "task": "DOC-AI-01",
+  "dataset_version": "v2-template-disjoint-multistyle",
   "seed": 20261231,
-  "total_records": 2400,
+  "total_records": 3255,
   "classes": [
     "invoice",
     "purchase_order",
@@ -11,38 +12,59 @@
     "technical_spec",
     "unknown"
   ],
-  "class_distribution": {
-    "invoice": 400,
-    "purchase_order": 400,
-    "contract": 370,
-    "meeting_minutes": 370,
-    "hr_policy": 300,
-    "technical_spec": 300,
-    "unknown": 260
+  "class_distribution_train": {
+    "invoice": 340,
+    "purchase_order": 340,
+    "contract": 340,
+    "meeting_minutes": 340,
+    "hr_policy": 340,
+    "technical_spec": 340,
+    "unknown": 340
+  },
+  "class_distribution_val": {
+    "invoice": 60,
+    "purchase_order": 60,
+    "contract": 60,
+    "meeting_minutes": 60,
+    "hr_policy": 60,
+    "technical_spec": 60,
+    "unknown": 60
+  },
+  "class_distribution_test": {
+    "invoice": 65,
+    "purchase_order": 65,
+    "contract": 65,
+    "meeting_minutes": 65,
+    "hr_policy": 65,
+    "technical_spec": 65,
+    "unknown": 65
   },
   "group_leakage_checked": true,
+  "template_skeleton_overlap_train_test": 0,
+  "template_skeleton_overlap_ratio": 0.0,
   "splits": {
     "train": {
-      "count": 1677,
-      "sha256": "6b5349af6e515a0d34e890d885c24a8271ccbfa219a2666660dd8025563c31de"
+      "count": 2380,
+      "sha256": "bc6d2f962c5f1f4657030d038d169cef9718496b9893e4bea9bf346e929ea74c"
     },
     "val": {
-      "count": 357,
-      "sha256": "13cdbde2ba67f5ae2659338aeffe0d4f350b25f2c3388c18f6ab937ca33d61d8"
+      "count": 420,
+      "sha256": "b4fe3867a99e143b3417217746025504b54182bc76b4e87b6ff70f4ad86e06fc"
     },
     "test": {
-      "count": 366,
-      "sha256": "93e23a081f98c1394549a3d24fc11f36bdc89e41bc9678ea81ff245dc892891d"
+      "count": 455,
+      "sha256": "17877550b4d09de37d2785279d3dfca2bbe1100a0d0af82427454c79bbda502c"
     }
   },
   "hard_cases": [
-    "clean",
-    "combined_hard",
-    "confuse_inv_po",
+    "ambiguous",
+    "english",
     "multi_type",
     "ocr_noise",
-    "renamed_folder",
-    "unauthorized_target",
-    "unheaded"
-  ]
+    "prose",
+    "structured",
+    "typo_prose",
+    "unaccented"
+  ],
+  "provenance_note": "Synthetic multi-style template-disjoint benchmark (NOT real enterprise data per DATA-01)."
 }

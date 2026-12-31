@@ -77,13 +77,15 @@ def line_features(
     for i in range(len(k_flat) - 2):
         feats[f"{prefix}lc3:{k_flat[i:i+3]}"] = 0.55
 
-    # Value-side shape cues (very strong across unseen label wordings!)
-    if re.search(r"\bINV-\d{4}-\d+\b", right):
-        feats[f"{prefix}vp:inv_code"] = 2.2
-    if re.search(r"\bHD-\d{4}-\d+\b", right):
-        feats[f"{prefix}vp:hd_code"] = 2.2
-    if re.search(r"\bBB-\d{4}-\d+\b", right):
-        feats[f"{prefix}vp:bb_code"] = 2.2
+    # Value-side shape cues (generalized across document code formats & unseen label wordings!)
+    if re.search(r"\b[A-Z]{2,5}-(?:\d{4}-)?\d{2,6}\b", right):
+        feats[f"{prefix}vp:doc_code"] = 2.0
+    if re.search(r"\b(?:INV|HD)-(?:\d{4}-)?\d+\b", right):
+        feats[f"{prefix}vp:inv_code"] = 1.6
+    if re.search(r"\b(?:HD|HDKT|AG|CT)-(?:\d{4}-)?\d+\b", right):
+        feats[f"{prefix}vp:hd_code"] = 1.6
+    if re.search(r"\b(?:BB|MM)-(?:\d{4}-)?\d+\b", right):
+        feats[f"{prefix}vp:bb_code"] = 1.8
     if re.search(r"^0\d{9}$", right.replace(" ", "")):
         feats[f"{prefix}vp:tax_code"] = 2.4
     if DATE_RE.search(right) or ISO_DATE_RE.search(right):

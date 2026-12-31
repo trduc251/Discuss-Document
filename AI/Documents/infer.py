@@ -35,12 +35,12 @@ def verify_checkpoint(ckpt_path: Path, sha_path: Path) -> str:
 
 def find_source_spans(text: str, doc_type: str, max_spans: int = 3) -> List[Dict[str, object]]:
     hint_words = {
-        "invoice": ["hoa don", "vat", "gtgt", "mst", "tong tien", "inv-"],
-        "purchase_order": ["don dat hang", "purchase order", "po-", "giao hang"],
-        "contract": ["hop dong", "ben a", "ben b", "chu ky", "dieu 1"],
-        "meeting_minutes": ["bien ban", "chu tri", "thu ky", "tham du", "ket luan"],
-        "hr_policy": ["quy che", "nhan su", "nghi phep", "noi quy"],
-        "technical_spec": ["dac ta", "api", "endpoint", "database", "docker"],
+        "invoice": ["hoa don", "vat", "gtgt", "mst", "ma so thue", "tong tien", "thanh toan", "inv-", "receipt", "billing", "amount due"],
+        "purchase_order": ["don dat hang", "dat mua", "purchase order", "po-", "giao hang", "so luong", "bao gia", "replenishment", "ship"],
+        "contract": ["hop dong", "thoa thuan", "phap ly", "ben a", "ben b", "chu ky", "dieu 1", "bao mat", "agreement", "confidential", "liability"],
+        "meeting_minutes": ["bien ban", "chu tri", "thu ky", "tham du", "ket luan", "cuoc hop", "thong nhat", "action item", "sync notes", "agenda"],
+        "hr_policy": ["quy che", "nhan su", "nghi phep", "noi quy", "cham cong", "nhan vien", "bao hiem", "employee", "leave", "expense"],
+        "technical_spec": ["dac ta", "api", "endpoint", "database", "docker", "redis", "postgresql", "nginx", "jwt", "rate limit", "architecture", "kien truc"],
     }
     kws = hint_words.get(doc_type, [])
     spans: List[Dict[str, object]] = []

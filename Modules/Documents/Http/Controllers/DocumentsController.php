@@ -1351,9 +1351,19 @@ final class DocumentsController
         $r->validate([
             'decision' => 'required|in:accept,reject',
             'reason' => 'nullable|string|max:255',
+            'override_doc_type' => 'nullable|in:invoice,purchase_order,contract,meeting_minutes,hr_policy,technical_spec',
+            'override_folder_id' => 'nullable|integer|min:1',
         ]);
 
-        $suggestion = $this->ai->decideSuggestion((int) auth()->id(), $id, $r->input('decision'), $r->input('reason'));
+        $overrides = [];
+        if ($r->filled('override_doc_type')) {
+            $overrides['doc_type'] = (string) $r->input('override_doc_type');
+        }
+        if ($r->filled('override_folder_id')) {
+            $overrides['folder_id'] = $r->integer('override_folder_id');
+        }
+
+        $suggestion = $this->ai->decideSuggestion((int) auth()->id(), $id, $r->input('decision'), $r->input('reason'), $overrides);
 
         return to_route('modules.documents.index', ['document' => $suggestion->document_id])
             ->with('status', $suggestion->decision_status->value === 'accepted' ? 'Đã áp dụng đề xuất AI.' : 'Đã từ chối đề xuất AI.');

@@ -83,13 +83,13 @@ final class DocumentAiService
         return $job;
     }
 
-    public function decideSuggestion(int $actorId, int $suggestionId, string $decision, ?string $reason = null): AiSuggestion
+    public function decideSuggestion(int $actorId, int $suggestionId, string $decision, ?string $reason = null, array $overrides = []): AiSuggestion
     {
         if (! in_array($decision, ['accept', 'reject'], true)) {
             throw ValidationException::withMessages(['decision' => 'Quyết định không hợp lệ (accept/reject).']);
         }
 
-        return DB::transaction(function () use ($actorId, $suggestionId, $decision, $reason) {
+        return DB::transaction(function () use ($actorId, $suggestionId, $decision, $reason, $overrides) {
             $suggestion = AiSuggestion::lockForUpdate()->findOrFail($suggestionId);
             $doc = Document::lockForUpdate()->findOrFail($suggestion->document_id);
 
@@ -126,20 +126,31 @@ final class DocumentAiService
             }
 
             $payload = is_array($suggestion->payload_json) ? $suggestion->payload_json : [];
+            $effectiveDocType = $suggestion->suggested_doc_type;
+            $effectiveFolderId = $suggestion->suggested_folder_id;
+            $wasOverridden = false;
             if ($suggestion->suggestion_type === AiSuggestionType::ClassifyFolder) {
-                $targetFolderId = $suggestion->suggested_folder_id;
-                if ($targetFolderId) {
-                    $targetFolder = Folder::where('status', 'active')->find($targetFolderId);
+                $allowedTypes = ['invoice', 'purchase_order', 'contract', 'meeting_minutes', 'hr_policy', 'technical_spec'];
+                if (! empty($overrides['doc_type']) && in_array($overrides['doc_type'], $allowedTypes, true)) {
+                    $wasOverridden = $wasOverridden || ($overrides['doc_type'] !== $suggestion->suggested_doc_type);
+                    $effectiveDocType = (string) $overrides['doc_type'];
+                }
+                if (isset($overrides['folder_id']) && (int) $overrides['folder_id'] > 0) {
+                    $wasOverridden = $wasOverridden || ((int) $overrides['folder_id'] !== (int) $suggestion->suggested_folder_id);
+                    $effectiveFolderId = (int) $overrides['folder_id'];
+                }
+                if ($effectiveFolderId) {
+                    $targetFolder = Folder::where('status', 'active')->find($effectiveFolderId);
                     if (! $targetFolder || ! $this->access->canOnFolder($actorId, $targetFolder, 'upload')) {
                         throw ValidationException::withMessages([
-                            'folder' => 'Bạn không có quyền di chuyển tài liệu tới thư mục đích được gợi ý.',
+                            'folder' => 'Bạn không có quyền di chuyển tài liệu tới thư mục đích được chọn.',
                         ]);
                     }
                     // Fix D-07: Do NOT expire sibling DOC-AI-02 suggestions when accepting DOC-AI-01 folder move.
                     $this->documents->moveDocument($actorId, (int) $doc->id, (int) $targetFolder->id, true, false);
                 }
-                if (! empty($suggestion->suggested_doc_type)) {
-                    $doc->fresh()?->forceFill(['doc_type_code' => $suggestion->suggested_doc_type])->save();
+                if (! empty($effectiveDocType)) {
+                    $doc->fresh()?->forceFill(['doc_type_code' => $effectiveDocType])->save();
                 }
             } elseif ($suggestion->suggestion_type === AiSuggestionType::ExtractMetadata) {
                 $schemaCode = (string) ($payload['schema_code'] ?? $doc->doc_type_code ?? 'invoice');
@@ -155,16 +166,19 @@ final class DocumentAiService
 
             $suggestion->forceFill([
                 'decision_status' => AiDecisionStatus::Accepted->value,
-                'decision_reason' => mb_substr((string) ($reason ?? 'Đã chấp nhận đề xuất AI'), 0, 255),
+                'decision_reason' => mb_substr((string) ($reason ?? ($wasOverridden ? 'Người dùng chấp nhận kèm chỉnh sửa nhãn/thư mục' : 'Đã chấp nhận đề xuất AI')), 0, 255),
                 'decided_by' => $actorId,
                 'decided_at' => now(),
             ])->save();
 
-            $this->audit($actorId, (int) $doc->id, 'ai_suggestion_accept', [
+            $this->audit($actorId, (int) $doc->id, $wasOverridden ? 'ai_suggestion_override' : 'ai_suggestion_accept', [
                 'suggestion_id' => $suggestion->id,
                 'type' => $suggestion->suggestion_type->value,
-                'suggested_folder_id' => $suggestion->suggested_folder_id,
-                'suggested_doc_type' => $suggestion->suggested_doc_type,
+                'ai_suggested_folder_id' => $suggestion->suggested_folder_id,
+                'ai_suggested_doc_type' => $suggestion->suggested_doc_type,
+                'applied_folder_id' => $effectiveFolderId,
+                'applied_doc_type' => $effectiveDocType,
+                'overridden' => $wasOverridden,
             ], $reason);
 
             return $suggestion;

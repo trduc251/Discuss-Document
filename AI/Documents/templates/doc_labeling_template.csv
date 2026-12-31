@@ -1,0 +1,2 @@
+id,group_id,title,filename,text,annotator_1_label,annotator_2_label,adjudicated_label,source,license
+example_001,grp_001,"Hóa đơn mẫu (thay bằng dữ liệu thật đã ẩn danh)",inv_001.txt,"[Thay nội dung thật, xóa toàn bộ PII: email/SĐT/CCCD/MST cá nhân]",invoice,invoice,invoice,internal_anonymized,consent_approved

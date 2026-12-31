@@ -50,26 +50,26 @@ UNSEEN_VARIANTS = [f"v{i:02d}" for i in range(16, 21)]
 VARIANT_LABELS = {
     # invoice variants (label text synonyms)
     "invoice": {
-        "invoice_number": ["Số hóa đơn", "Mã HĐ", "Invoice No", "Số chứng từ HĐ", "Ref No"],
-        "issue_date": ["Ngày lập", "Ngày phát hành", "Issue Date", "Ngày xuất HĐ", "Date"],
-        "vendor_name": ["Nhà cung cấp", "Đơn vị bán", "Vendor", "Bên bán hàng", "Seller"],
-        "total_amount": ["Tổng tiền", "Tổng thanh toán", "Total Amount", "Thành tiền sau thuế", "Grand Total"],
-        "tax_code": ["Mã số thuế", "MST", "Tax ID", "VAT Code", "MST bên bán"],
+        "invoice_number": ["Số hóa đơn", "Mã HĐ", "Invoice No", "Số chứng từ HĐ", "Ref No", "Mã chứng từ", "So hoa don"],
+        "issue_date": ["Ngày lập", "Ngày phát hành", "Issue Date", "Ngày xuất HĐ", "Date", "Ngày xuất", "Ngay lap"],
+        "vendor_name": ["Nhà cung cấp", "Đơn vị bán", "Vendor", "Bên bán hàng", "Seller", "Đơn vị cung cấp", "Nha cung cap"],
+        "total_amount": ["Tổng tiền", "Tổng thanh toán", "Total Amount", "Thành tiền sau thuế", "Grand Total", "Tổng cộng thanh toán", "Tong tien sau thue"],
+        "tax_code": ["Mã số thuế", "MST", "Tax ID", "VAT Code", "MST bên bán", "Ma so thue"],
     },
     "contract": {
-        "contract_number": ["Số hợp đồng", "Mã hợp đồng", "Contract No", "Agreement ID", "Số hiệu HĐ"],
-        "effective_date": ["Ngày hiệu lực", "Có hiệu lực từ", "Effective Date", "Ngày ký áp dụng", "Start Date"],
-        "expiry_date": ["Ngày hết hạn", "Kết thúc vào", "Expiry Date", "Hạn hợp đồng", "End Date"],
-        "contract_value": ["Giá trị hợp đồng", "Tổng giá trị", "Contract Value", "Mức phí cam kết", "Total Fee"],
-        "signatories": ["Bên A", "Bên B", "Đại diện ký", "Signatory", "Người ký xác nhận"],
+        "contract_number": ["Số hợp đồng", "Mã hợp đồng", "Contract No", "Agreement ID", "Số hiệu HĐ", "So hop dong", "Mã HĐKT"],
+        "effective_date": ["Ngày hiệu lực", "Có hiệu lực từ", "Effective Date", "Ngày ký áp dụng", "Start Date", "Ngày ký", "Ngay hieu luc"],
+        "expiry_date": ["Ngày hết hạn", "Kết thúc vào", "Expiry Date", "Hạn hợp đồng", "End Date", "Ngay het han"],
+        "contract_value": ["Giá trị hợp đồng", "Tổng giá trị", "Contract Value", "Mức phí cam kết", "Total Fee", "Gia tri hop dong"],
+        "signatories": ["Bên A", "Bên B", "Đại diện ký", "Signatory", "Người ký xác nhận", "Ben A", "Ben B"],
     },
     "meeting_minutes": {
-        "minutes_code": ["Mã biên bản", "Số biên bản", "Minutes ID", "Ref Code", "Số BB"],
-        "meeting_date": ["Ngày họp", "Thời gian họp", "Meeting Date", "Date of Meeting", "Ngày diễn ra"],
-        "chairperson": ["Chủ trì", "Người chủ trì", "Chair", "Chủ tọa", "Moderator"],
-        "department": ["Phòng ban", "Đơn vị", "Department", "Bộ phận", "Team"],
-        "attendees": ["Người tham dự", "Thành phần tham dự", "Attendees", "Danh sách họp", "Participants"],
-        "decisions": ["Kết luận", "Quyết định", "Decisions", "Nội dung chốt", "Thống nhất"],
+        "minutes_code": ["Mã biên bản", "Số biên bản", "Minutes ID", "Ref Code", "Số BB", "Ma bien ban"],
+        "meeting_date": ["Ngày họp", "Thời gian họp", "Meeting Date", "Date of Meeting", "Ngày diễn ra", "Ngay hop"],
+        "chairperson": ["Chủ trì", "Người chủ trì", "Chair", "Chủ tọa", "Moderator", "Chu tri"],
+        "department": ["Phòng ban", "Đơn vị", "Department", "Bộ phận", "Team", "Phong ban"],
+        "attendees": ["Người tham dự", "Thành phần tham dự", "Attendees", "Danh sách họp", "Participants", "Thanh phan tham du"],
+        "decisions": ["Kết luận", "Quyết định", "Decisions", "Nội dung chốt", "Thống nhất", "Ket luan"],
     },
 }
 
@@ -97,9 +97,10 @@ def build_label(schema: str, field_key: str, variant_num: int, unseen: bool) -> 
     choices = VARIANT_LABELS[schema][field_key]
     if unseen:
         # Held-out label wording never used in training
-        base = choices[(variant_num - 1) % len(choices)]
+        base = choices[(variant_num - 1) % min(5, len(choices))]
         return f"[{base}]" if variant_num % 2 == 0 else f"» {base} (khai báo)"
-    return choices[(variant_num - 1) % 3]
+    # Rotate across all seen synonyms (excluding held-out bracket/chevron wrappers)
+    return choices[(variant_num - 1) % len(choices)]
 
 
 def build_record(schema: str, variant: str, idx: int, rng: random.Random, hard_case: str | None = None) -> Dict[str, object]:
@@ -117,7 +118,8 @@ def build_record(schema: str, variant: str, idx: int, rng: random.Random, hard_c
     gold_fields: Dict[str, object] = {}
 
     if schema == "invoice":
-        inv_no = f"INV-{year}-{2000 + idx}"
+        inv_prefix = rng.choice([f"INV-{year}-{2000 + idx}", f"INV-{200 + (idx % 799)}", f"HD-{1000 + idx}"])
+        inv_no = inv_prefix
         vendor = f"Công ty {rng.choice(VENDORS)}"
         amount_num = rng.randint(5, 250) * 1_000_000
         amount_disp = f"{amount_num:,}".replace(",", ".") + " VND"
@@ -171,7 +173,7 @@ def build_record(schema: str, variant: str, idx: int, rng: random.Random, hard_c
         gold_fields["total_amount"] = {"value": {"amount": amount_num, "currency": "VND"}, "type": "money", "line": len(lines)}
 
     elif schema == "contract":
-        c_no = f"HD-{year}-{3000 + idx}"
+        c_no = rng.choice([f"HD-{year}-{3000 + idx}", f"HDKT-{year}-{10 + (idx % 89)}", f"AG-{100 + (idx % 899)}"])
         val_num = rng.randint(20, 900) * 1_000_000
         val_disp = f"{val_num:,}".replace(",", ".") + " VND"
         s1, s2, s3 = rng.sample(PEOPLE, 3)
@@ -208,7 +210,7 @@ def build_record(schema: str, variant: str, idx: int, rng: random.Random, hard_c
         gold_fields["signatories"] = {"value": sigs, "type": "list", "line": start_sig}
 
     else:  # meeting_minutes
-        m_code = f"BB-{year}-{4000 + idx}"
+        m_code = rng.choice([f"BB-{year}-{4000 + idx}", f"BB-{10 + (idx % 89)}"])
         chair, a1, a2 = rng.sample(PEOPLE, 3)
         dept = rng.choice(DEPTS)
         has_dept = hard_case != "missing_field" and rng.random() > 0.25

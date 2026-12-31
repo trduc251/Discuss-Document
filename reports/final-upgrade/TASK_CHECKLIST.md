@@ -1,8 +1,8 @@
 # TASK_CHECKLIST.md — Bảng theo dõi tiến độ thực hiện
 
 - [x] **Giai đoạn 0:** Kiểm tra Git/Runtime/DB/versions/env BOM, tạo nhánh `upgrade/final-completion`, chạy baseline checks, lập báo cáo kế hoạch
-- [ ] **Giai đoạn 1:** Sửa lỗi P0/P1 (Rate Limiting Documents, xóa BOM `.env`, backup + demo DB, cải thiện polling `ai.blade.php`, khởi động & kiểm chứng localhost:8080 + worker)
-- [ ] **Giai đoạn 2:** Nâng cấp toàn diện AI (template-disjoint `DOC-AI-01`, `DOC-AI-02`, `DSC-AI-01`, `DSC-AI-02`, override UI, real-data ingestion kit, 5 tài liệu AI)
+- [x] **Giai đoạn 1:** Sửa lỗi P0/P1 (Rate Limiting Documents 16/46 routes, xóa BOM `.env`, backup + `database.demo.sqlite`, cải thiện polling JSON `ai.blade.php`, smoke test `localhost:8080` HTTP 200 + worker)
+- [x] **Giai đoạn 2:** Nâng cấp toàn diện AI (template-disjoint `DOC-AI-01`, `DOC-AI-02`, `DSC-AI-01`, `DSC-AI-02` với `0.0%` skeleton overlap; `DOC-AI-01` blind OOD `0.1087 → 1.0000`; `DOC-AI-02` OOD recall `69.23% → 92.31%`; override UI; real-data ingestion kit; 5 tài liệu AI)
 - [ ] **Giai đoạn 3:** Hoàn thiện Discuss (Forward tin nhắn, Soft Delete/Restore kênh, Reply Suggestions offline, Reverb Presence prep + proposal, UI/UX)
 - [ ] **Giai đoạn 4:** Hoàn thiện Documents (Quota dung lượng, Tag tự do, lọc nâng cao, Share Link password + access count, Bulk Actions thuần HTML5, PDF FlateDecode + OCR hook, sửa mobile 360px/390px)
 - [ ] **Giai đoạn 5:** Rà soát bảo mật & database (`up -> down -> up`, XSS/SQLi/boundary/secrets, `SECURITY_REPORT.md`)

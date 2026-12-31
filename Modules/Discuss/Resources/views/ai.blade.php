@@ -74,7 +74,7 @@ textarea{width:100%;display:block;margin:16px 0;resize:vertical;min-height:200px
         @else
             <p>Chỉ đọc tối đa 40 tin nhắn văn bản gần nhất trong kênh.</p>
         @endif
-        <small>Giờ Việt Nam (UTC+7). Đề xuất chưa có điểm tin cậy đã hiệu chuẩn.</small>
+        <small>Giờ Việt Nam (UTC+7). {{ config('discuss.ai.engine') === 'model' ? 'Hiển thị độ tin cậy đã hiệu chỉnh nhiệt độ khi có từ mô hình.' : 'Đề xuất chưa có điểm tin cậy đã hiệu chuẩn.' }}</small>
         <p><small>Chấp nhận chỉ lưu đánh giá. Hệ thống không giao việc hoặc gửi tin nhắn.</small></p>
         @if($jobs->isEmpty() || $jobs->contains(fn ($j) => in_array($j->status->value, ['failed', 'expired'])))
             <form method="post" action="{{ $aiUrl }}">@csrf<button>Phân tích ngay</button></form>
@@ -114,18 +114,19 @@ textarea{width:100%;display:block;margin:16px 0;resize:vertical;min-height:200px
 <section>
     <div class="row"><h2>Tóm tắt thảo luận</h2><small>DSC-AI-01</small></div>
     @if(isset($summary['reason']))
-        <p>{{ $summary['reason'] }}</p>
+        <p class="warning">{{ $summary['reason'] }}</p>
     @else
         @foreach($summary['items'] as $note)
             <article>
                 <span class="badge">{{ $note['kind'] }}</span>
+                @if(isset($note['confidence']))<span class="badge" title="Độ tin cậy dự đoán">{{ number_format((float) $note['confidence'] * 100, 1) }}%</span>@endif
                 <b>{{ $source['names'][$note['author_id']] ?? 'Thành viên cũ' }}</b>
                 @foreach($note['message_ids'] as $ref)<a class="ref" href="#s{{ $ref }}">#{{ $ref }}</a>@endforeach
                 <p>{{ $note['quote'] }}</p>
             </article>
         @endforeach
         @if($id)
-            <small>Đến {{ $jobs['DSC-AI-01']->cutoff_at->setTimezone('Asia/Ho_Chi_Minh')->format('H:i d/m/Y') }}</small>
+            <small>Đến {{ $jobs['DSC-AI-01']->cutoff_at->setTimezone('Asia/Ho_Chi_Minh')->format('H:i d/m/Y') }}@if($jobs['DSC-AI-01']->model_version) · {{ $jobs['DSC-AI-01']->model_version }}@endif</small>
             @include('discuss::ai-review', ['job' => $jobs['DSC-AI-01'], 'status' => $summary['decision_status'] ?? 'pending', 'draft' => null])
         @endif
     @endif
@@ -136,13 +137,15 @@ textarea{width:100%;display:block;margin:16px 0;resize:vertical;min-height:200px
     <div class="row"><h2>Việc cần làm</h2><small>DSC-AI-02</small></div>
     @php($labels = ['proposed'=>'Đề nghị','agreed'=>'Đã nhận','updated'=>'Đã đổi','cancelled'=>'Đã hủy','done'=>'Đã xong'])
     @if(isset($actions['reason']))
-        <p>{{ $actions['reason'] }}</p>
+        <p class="warning">{{ $actions['reason'] }}</p>
     @else
         @php($items = $id ? $jobs['DSC-AI-02']->actionDrafts->sortBy('id')->values() : $actions['items'])
         @foreach($items as $item)
             @php($state = $id ? $item->detected_status->value : $item['detected_status'])
+            @php($itemConf = $id ? $item->confidence : ($item['confidence'] ?? null))
             <article>
                 <span class="badge">{{ $labels[$state] }}</span>
+                @if($itemConf !== null)<span class="badge" title="Độ tin cậy dự đoán">{{ number_format((float) $itemConf * 100, 1) }}%</span>@endif
                 @foreach($item['source_message_ids'] as $ref)<a class="ref" href="#s{{ $ref }}">#{{ $ref }}</a>@endforeach
                 <p><b>{{ $item['title'] }}</b></p>
                 <small>{{ $source['names'][$item['owner_id']] ?? 'Chưa rõ người nhận' }} ·

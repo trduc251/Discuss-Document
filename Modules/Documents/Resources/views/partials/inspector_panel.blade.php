@@ -53,17 +53,24 @@
           </div>
         @endif
         @if ($owner && $sug->decision_status->value === 'pending')
-          <div class="row" style="margin-top:8px">
-            <form method="post" action="/modules/documents/ai/suggestions/{{ $sug->id }}/decide">@csrf
-              <input type="hidden" name="decision" value="accept">
-              <button class="btn-primary btn-sm">Chấp nhận (giữ nguyên ACL)</button>
-            </form>
-            <form method="post" action="/modules/documents/ai/suggestions/{{ $sug->id }}/decide">@csrf
-              <input type="hidden" name="decision" value="reject">
-              <input type="hidden" name="reason" value="Không phù hợp">
-              <button class="btn-danger btn-sm">Từ chối</button>
-            </form>
-          </div>
+          <form class="stack" method="post" action="/modules/documents/ai/suggestions/{{ $sug->id }}/decide" style="margin-top:8px">@csrf
+            <select name="override_doc_type" aria-label="Sửa nhãn AI đề xuất">
+              <option value="">Giữ nhãn đề xuất ({{ $sug->suggested_doc_type ?? 'unknown' }})</option>
+              @foreach (['invoice' => 'Hóa đơn', 'purchase_order' => 'Đơn mua', 'contract' => 'Hợp đồng', 'meeting_minutes' => 'Biên bản', 'hr_policy' => 'Nhân sự', 'technical_spec' => 'Kỹ thuật'] as $k => $lbl)
+                <option value="{{ $k }}" @selected($sug->suggested_doc_type === $k)>{{ $lbl }} ({{ $k }})</option>
+              @endforeach
+            </select>
+            <select name="override_folder_id" aria-label="Chọn thư mục khác">
+              <option value="">Giữ thư mục đề xuất</option>
+              @foreach ($ownedFolders as $of)
+                <option value="{{ $of->id }}" @selected($sug->suggested_folder_id == $of->id)>{{ $of->name }}</option>
+              @endforeach
+            </select>
+            <div class="row">
+              <button class="btn-primary btn-sm" name="decision" value="accept">Áp dụng (giữ ACL)</button>
+              <button class="btn-danger btn-sm" name="decision" value="reject">Từ chối</button>
+            </div>
+          </form>
         @endif
       </div>
     @empty

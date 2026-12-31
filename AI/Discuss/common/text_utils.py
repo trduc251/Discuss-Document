@@ -23,6 +23,22 @@ STOPWORDS = frozenset({
     "that", "is", "are", "and", "or", "in", "on", "to", "for", "of",
 })
 
+CHAT_ABBREV = {
+    "ko": "khong", "k": "khong", "hok": "khong", "hong": "khong",
+    "dc": "duoc", "dk": "duoc", "đc": "duoc",
+    "mk": "minh", "mik": "minh", "m": "minh",
+    "mn": "moi nguoi", "mng": "moi nguoi", "ae": "anh em",
+    "ntn": "nhu the nao", "j": "gi", "r": "roi", "okie": "ok",
+    "oke": "ok", "tks": "cam on", "thx": "cam on", "dl": "deadline",
+}
+
+
+def normalize_chat_abbrevs(text: str) -> str:
+    norm = strip_accents(normalize_text(text))
+    toks = re.findall(r"[\w]+|[?!.:)]+", norm)
+    expanded = [CHAT_ABBREV.get(t, t) for t in toks]
+    return " ".join(expanded)
+
 WEEKDAY_MAP = {
     "thu hai": 0, "thu 2": 0, "t2": 0,
     "thu ba": 1, "thu 3": 1, "t3": 1,

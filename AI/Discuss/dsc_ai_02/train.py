@@ -19,6 +19,7 @@ from common.text_utils import (  # noqa: E402
     char_ngrams,
     l2_normalize,
     macro_f1,
+    normalize_chat_abbrevs,
     parse_vi_due_at,
     read_json,
     sha256_file,
@@ -30,13 +31,13 @@ from common.text_utils import (  # noqa: E402
 from dsc_ai_02.dataset import ART_DIR, DATA_DIR, STATUS_CLASSES  # noqa: E402
 
 CKPT_DIR = ROOT / "checkpoints" / "dsc_ai_02"
-MODEL_VERSION = "dsc-ai-02-structured-action-v1.0"
+MODEL_VERSION = "dsc-ai-02-structured-action-v2.0"
 
-CANCEL_CUES = ("hủy", "huy", "không cần", "khong can", "bỏ qua", "bo qua", "rút lại", "rut lai", "dừng kế hoạch", "dung ke hoach")
-DONE_CUES = ("đã hoàn thành", "da hoan thanh", "xong phần", "xong phan", "xong rồi", "xong roi", "từ sáng nay rồi")
-SELF_COMMIT_CUES = ("mình sẽ", "minh se", "tôi nhận", "toi nhan", "mình nhận", "minh nhan", "em chốt nhận", "em chot nhan", "mình lo", "minh lo")
-PROPOSE_CUES = ("nhờ nhóm", "nho nhom", "đề xuất", "de xuat", "cần ", "can ", "xem giúp", "xem giup", "dời hạn", "doi han")
-NEGATIVE_NO_ACTION_CUES = ("không nhận", "khong nhan", "làm gì", "lam gi", "chưa chắc", "chua chac", "đùa thôi", "dua thoi", "haha", ":))", "cảm ơn", "cam on", "thời tiết", "thoi tiet")
+CANCEL_CUES = ("hủy", "huy", "không cần", "khong can", "bỏ qua", "bo qua", "rút lại", "rut lai", "dừng kế hoạch", "dung ke hoach", "dừng việc", "dung viec", "khỏi làm", "khoi lam", "không làm", "khong lam")
+DONE_CUES = ("đã hoàn thành", "da hoan thanh", "hoàn tất", "hoan tat", "xong phần", "xong phan", "xong rồi", "xong roi", "từ sáng nay rồi", "xử lý dứt điểm", "xu ly dut diem", "đẩy xong", "day xong", "đã gửi kết quả", "da gui ket qua")
+SELF_COMMIT_CUES = ("mình sẽ", "minh se", "tôi sẽ", "toi se", "tôi nhận", "toi nhan", "mình nhận", "minh nhan", "em chốt nhận", "em chot nhan", "mình lo", "minh lo", "ôm luôn", "om luon", "giao qua mình", "mình xử lý", "chịu trách nhiệm", "chiu trach nhiem", "phụ trách", "phu trach")
+PROPOSE_CUES = ("nhờ nhóm", "nho nhom", "nhờ team", "nho team", "phiền cả nhà", "mong team", "đề xuất", "de xuat", "cần ", "can ", "xem giúp", "xem giup", "dời hạn", "doi han", "làm giúp", "lam giup")
+NEGATIVE_NO_ACTION_CUES = ("không nhận", "khong nhan", "từ chối", "tu choi", "làm gì", "lam gi", "chưa chắc", "chua chac", "đùa thôi", "dua thoi", "haha", ":))", "cảm ơn", "cam on", "thời tiết", "thoi tiet", "trời mát", "troi mat")
 
 
 def featurize_action_msg(
@@ -47,8 +48,8 @@ def featurize_action_msg(
 ) -> Dict[str, float]:
     body = str(msg.get("body", "")).strip()
     low = body.lower()
-    norm = strip_accents(low)
-    toks_plain = tokenize(body, keep_accents=False)
+    norm = normalize_chat_abbrevs(body)
+    toks_plain = tokenize(norm, keep_accents=False)
     toks_acc = tokenize(body, keep_accents=True)
 
     feats: Dict[str, float] = {}

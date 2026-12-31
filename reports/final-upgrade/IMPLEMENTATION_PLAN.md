@@ -43,4 +43,4 @@
 - **Mã nguồn:** `git checkout integration/fullstack-upgrade` (giữ nguyên tại commit `795b5a9`).
 - **Cấu hình `.env`:** Khôi phục từ `C:\workspace\ERP-Local\backup-final-upgrade-20261231\env.bak`.
 - **Database:** Khôi phục từ `C:\workspace\ERP-Local\backup-final-upgrade-20261231\database.sqlite` (đã verify `integrity=ok`, `fk=0`).
-- **AI Checkpoints:** Lưu bản v1 tại `AI/Documents/checkpoints_v1_backup/` và `AI/Discuss/checkpoints_v1_backup/`.
+- **AI Checkpoints:** Lưu bản v1 ngoài Git tại `C:\workspace\ERP-Local\backup-final-upgrade-20261231\ai-checkpoints-v1\{Documents,Discuss}\`.
