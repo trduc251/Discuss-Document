@@ -41,3 +41,8 @@
 - Kiểm chứng live DB `PRAGMA integrity_check = ok`, `PRAGMA foreign_key_check = 0`, và rollback `up → down → up` SQLite `:memory:` với `foreign_key_constraints=true` PASS.
 - Quét tĩnh: `BOUNDARY_DSC=0`, `BOUNDARY_DOC=0`, `DOM_SINKS=0`, `POST_FORMS=59 / MISSING_CSRF=0`, `HYGIENE=0`, `SECRETS=0`, Documents **20** route có rate-limit & Discuss **5** route có rate-limit.
 - Phát hiện portability PostgreSQL tại `DocumentsController.php:302` (`value_json LIKE ?`) và ghi nhận trung thực trong `reports/final-upgrade/SECURITY_REPORT.md`.
+
+## Giai đoạn 7 — Gói triển khai Docker Production (2026-12-31)
+- Tạo 9 file cấu hình production độc lập tại `deploy/docker/` (`Dockerfile`, `compose.yaml`, `.dockerignore`, `.env.example`, `nginx/default.conf`, `php/php.ini`, `php/opcache.ini`, `scripts/backup.sh`, `scripts/restore.sh`) — không đụng `PrivateCore/Runtime/docker-compose.yml`.
+- Tích hợp Nginx + PHP 8.4-FPM + OPcache + PostgreSQL 16 + MySQL 8 profile + Redis + Queue Worker + Reverb profile + mạng `erp_ai_internal` (`internal: true`) + healthchecks + JSON log rotation + HTTPS template (`SESSION_SECURE_COOKIE=true`).
+- Kiểm tra tĩnh 6/6 PASS (`YAML/NGINX/INI/ENV_EXAMPLE/SCRIPTS`); ghi nhận trung thực runtime Docker chưa cài trên Windows (`🔒 BLOCKED`) trong `reports/final-upgrade/DEPLOYMENT_REPORT.md`.
