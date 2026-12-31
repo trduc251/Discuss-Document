@@ -267,6 +267,7 @@
           @endforeach
         </select>
         <input type="date" name="expires_at" aria-label="Hết hạn liên kết">
+        <input type="password" name="password" placeholder="Mật khẩu bảo vệ (tùy chọn, ≥4 ký tự)" minlength="4" maxlength="64" autocomplete="new-password" aria-label="Mật khẩu liên kết chia sẻ">
         <input type="hidden" name="allowed_actions[]" value="view">
         <label class="row" style="font-size:12px"><input type="checkbox" name="allowed_actions[]" value="download"> Cho phép tải file gốc</label>
         <button class="btn-sm">Tạo Share Link</button>
@@ -275,7 +276,7 @@
       @foreach ($shareLinks as $sl)
         <div class="meta-row">
           <div class="spread">
-            <small>#{{ $sl->id }} · {{ $sl->version_id ? 'Ghim bản' : 'Hiện hành' }}</small>
+            <small>#{{ $sl->id }} · {{ $sl->version_id ? 'Ghim bản' : 'Hiện hành' }}@if (! empty($sl->password_hash)) · <span class="tag tag-info">Có mật khẩu</span>@endif</small>
             @if ($sl->revoked_at)
               <span class="tag tag-danger">Đã thu hồi</span>
             @elseif ($sl->expires_at && $sl->expires_at->isPast())
@@ -286,7 +287,7 @@
               </form>
             @endif
           </div>
-          <small class="hint">{{ $sl->created_at?->format('d/m/Y H:i') }} · {{ implode(', ', $sl->allowed_actions ?? []) }}</small>
+          <small class="hint">{{ $sl->created_at?->format('d/m/Y H:i') }} · {{ implode(', ', $sl->allowed_actions ?? []) }} · {{ (int) ($sl->access_count ?? 0) }} lượt truy cập</small>
         </div>
       @endforeach
     @else
@@ -331,6 +332,35 @@
   {{-- TAB 5: MANAGE & LIFECYCLE (DOC-MF-05) --}}
   <div id="tab-manage" class="tab-pane">
     <h2 style="margin-bottom:4px">Di chuyển & Vòng đời</h2>
+    @if (! empty($tagsAvailable))
+      <h3>Thẻ phân loại (Tags)</h3>
+      @if ($document->relationLoaded('tags') && $document->tags->count())
+        <div class="doc-tag-row" style="margin-bottom:6px">
+          @foreach ($document->tags as $dt)
+            <span class="doc-tag-pill">
+              #{{ $dt->name }}
+              @if ($owner || $canManage)
+                <form method="post" action="/modules/documents/tags/detach" style="display:inline">@csrf
+                  <input type="hidden" name="document" value="{{ $document->id }}">
+                  <input type="hidden" name="tag_id" value="{{ $dt->id }}">
+                  <button type="submit" title="Gỡ thẻ {{ $dt->name }}" style="border:0;background:transparent;color:var(--muted);padding:0 2px;font-size:11px;cursor:pointer">×</button>
+                </form>
+              @endif
+            </span>
+          @endforeach
+        </div>
+      @else
+        <p class="hint" style="margin-bottom:6px">Chưa có thẻ nào.</p>
+      @endif
+      @if ($owner || $canManage)
+        <form class="row" method="post" action="/modules/documents/tags" style="margin-bottom:10px">@csrf
+          <input type="hidden" name="document" value="{{ $document->id }}">
+          <input class="grow" name="tags" placeholder="vd: kế-toán, quý-4, khẩn" maxlength="300" aria-label="Thêm thẻ phân cách bằng dấu phẩy" required>
+          <button class="btn-sm">Gắn thẻ</button>
+        </form>
+      @endif
+      <hr>
+    @endif
     @if ($owner)
       @php
         $ownTree = $ownedFolders->groupBy(fn ($f) => (string) ($f->parent_id ?? ''));

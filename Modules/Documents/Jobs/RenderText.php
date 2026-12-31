@@ -35,21 +35,33 @@ final class RenderText implements ShouldQueue
         }
 
         $disk = Storage::disk('local');
-        $raw = $disk->get($version->storage_path);
-        if (! is_string($raw) || hash('sha256', $raw) !== $version->sha256) {
+        if (! $disk->exists($version->storage_path)) {
             throw new \RuntimeException('Sai checksum hoặc thiếu dữ liệu.');
         }
-
+        $absPath = $disk->path($version->storage_path);
+        if (hash_file('sha256', $absPath) !== $version->sha256) {
+            throw new \RuntimeException('Sai checksum hoặc thiếu dữ liệu.');
+        }
         $ext = strtolower((string) pathinfo((string) $version->original_filename, PATHINFO_EXTENSION));
         $mime = strtolower((string) $version->mime_type);
         $isDocx = $ext === 'docx'
             || $mime === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
         $isPdf = $ext === 'pdf' || $mime === 'application/pdf';
         $warnings = [];
+        $raw = null;
 
         if ($isPdf) {
-            $parserVersion = 'pdf-probe-v1';
-            $extracted = $this->probePdfText($raw);
+            $parserVersion = 'pdf-flate-v2';
+            $raw = $disk->get($version->storage_path);
+            $extracted = is_string($raw) ? $this->probePdfText($raw) : null;
+            if ($extracted === null || mb_strlen(trim($extracted)) < 30) {
+                $ocrText = $this->tryLocalTesseract($absPath);
+                if ($ocrText !== null && mb_strlen(trim($ocrText)) >= 20) {
+                    $parserVersion = 'tesseract-local-v1';
+                    $extracted = $ocrText;
+                    $warnings[] = 'ocr_extracted';
+                }
+            }
             if ($extracted === null || mb_strlen(trim($extracted)) < 30) {
                 $warnings[] = 'needs_ocr';
                 DocumentVersion::whereKey($this->versionId)
@@ -67,6 +79,7 @@ final class RenderText implements ShouldQueue
             $text = $extracted;
         } elseif ($isDocx) {
             $parserVersion = 'docx-php-v1';
+            $raw = $disk->get($version->storage_path);
             $tmp = tempnam(sys_get_temp_dir(), 'dd_docx_');
             if ($tmp === false) {
                 throw new \RuntimeException('Không tạo được tệp tạm để đọc DOCX.');
@@ -93,7 +106,7 @@ final class RenderText implements ShouldQueue
             }
         } else {
             $parserVersion = 'text-utf8-v2';
-            $text = $raw;
+            $text = (string) ($disk->get($version->storage_path) ?? '');
         }
 
         if (! mb_check_encoding($text, 'UTF-8') || str_contains($text, "\0")) {
@@ -184,18 +197,66 @@ final class RenderText implements ShouldQueue
 
     private function probePdfText(string $raw): ?string
     {
-        if (! preg_match_all('/\(([^()]{4,200})\)\s*Tj/s', $raw, $matches)) {
-            return null;
+        $buffers = [$raw];
+        // Safely decompress /FlateDecode streams with a strict 2 MB cap per stream (anti-zlib-bomb)
+        if (function_exists('gzuncompress') && preg_match_all('/stream\r?\n(.*?)\r?\nendstream/s', $raw, $streams)) {
+            $totalDecoded = 0;
+            foreach (array_slice($streams[1], 0, 20) as $blob) {
+                if ($totalDecoded >= 2097152) {
+                    break;
+                }
+                $inflated = @gzuncompress($blob, 262144);
+                if (is_string($inflated) && $inflated !== '') {
+                    $totalDecoded += strlen($inflated);
+                    $buffers[] = $inflated;
+                }
+            }
         }
+
         $chunks = [];
-        foreach ($matches[1] as $m) {
-            $cleaned = trim(preg_replace('/\\\\[nrt]/', ' ', $m) ?? $m);
-            if ($cleaned !== '' && mb_check_encoding($cleaned, 'UTF-8')) {
-                $chunks[] = $cleaned;
+        foreach ($buffers as $buf) {
+            if (preg_match_all('/\(([^()]{2,200})\)\s*Tj/s', $buf, $matches)) {
+                foreach ($matches[1] as $m) {
+                    $cleaned = trim(preg_replace('/\\\\[nrt]/', ' ', $m) ?? $m);
+                    if ($cleaned !== '' && mb_check_encoding($cleaned, 'UTF-8')) {
+                        $chunks[] = $cleaned;
+                    }
+                }
+            }
+            if (preg_match_all('/\[(.*?)\]\s*TJ/s', $buf, $arrays)) {
+                foreach ($arrays[1] as $arr) {
+                    if (preg_match_all('/\(([^()]{1,120})\)/s', $arr, $parts)) {
+                        $joined = trim(implode('', $parts[1]));
+                        if ($joined !== '' && mb_check_encoding($joined, 'UTF-8')) {
+                            $chunks[] = $joined;
+                        }
+                    }
+                }
             }
         }
         $text = implode("\n", $chunks);
 
         return mb_strlen($text) >= 30 ? $text : null;
+    }
+
+    /**
+     * Optional config-gated local Tesseract OCR hook (zero external network).
+     */
+    private function tryLocalTesseract(string $pdfPath): ?string
+    {
+        $bin = trim((string) config('documents.documents.ocr_binary', ''));
+        if ($bin === '' || ! is_file($bin)) {
+            return null;
+        }
+        $proc = @proc_open([$bin, $pdfPath, 'stdout', '-l', 'vie+eng'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        if (! is_resource($proc)) {
+            return null;
+        }
+        $out = (string) stream_get_contents($pipes[1]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        $code = proc_close($proc);
+
+        return ($code === 0 && mb_check_encoding($out, 'UTF-8')) ? $out : null;
     }
 }

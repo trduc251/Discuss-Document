@@ -15,6 +15,9 @@ return [
         'ai_script_path' => env('DOCUMENTS_AI_SCRIPT', base_path('AI/Documents/infer.py')),
         'ai_timeout_seconds' => 30,
         'allowed_extensions' => ['pdf', 'txt', 'md', 'csv', 'json', 'docx', 'png', 'jpg', 'jpeg'],
+        'user_quota_bytes' => (int) env('DOCUMENTS_USER_QUOTA_BYTES', 104857600),
+        'quota_warn_percent' => (int) env('DOCUMENTS_QUOTA_WARN_PERCENT', 80),
+        'ocr_binary' => env('DOCUMENTS_OCR_BINARY', ''),
         'rate_limits' => [
             'upload_per_minute' => (int) env('DOCUMENTS_RATE_UPLOAD_PER_MINUTE', 30),
             'download_per_minute' => (int) env('DOCUMENTS_RATE_DOWNLOAD_PER_MINUTE', 60),

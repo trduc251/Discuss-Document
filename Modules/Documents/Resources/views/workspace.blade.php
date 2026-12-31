@@ -220,6 +220,21 @@ details[open]>summary::before{content:"▾ "}
 .meta-row{display:grid;gap:4px;padding:8px 0;border-bottom:1px solid var(--line-soft)}
 .meta-row:last-child{border-bottom:0}
 
+/* Stage 4: Storage quota, advanced filters, tag pills & bulk toolbar */
+.quota-box{margin-top:12px;padding:10px 11px;border-radius:10px;background:var(--card-2);border:1px solid var(--line)}
+.quota-bar{height:7px;border-radius:99px;background:var(--line);overflow:hidden;margin:6px 0 4px}
+.quota-fill{height:100%;background:var(--accent);border-radius:99px;transition:width .2s}
+.quota-fill.warn{background:#d97706}
+.quota-fill.danger{background:var(--danger)}
+.doc-adv-filters{width:100%;margin-top:2px;padding:4px 10px;border:1px dashed var(--line);border-radius:9px;background:var(--card-2)}
+.doc-adv-filters>summary{font-size:12px;color:var(--muted);padding:3px 0}
+.doc-adv-grid{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 0 4px}
+.doc-bulk-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 10px;margin:8px 0;border:1px solid var(--line);border-radius:10px;background:var(--card-2)}
+.doc-check{width:16px;height:16px;padding:0;accent-color:var(--accent);cursor:pointer;flex-shrink:0}
+.doc-card .doc-check{position:absolute;top:10px;right:10px}
+.doc-tag-pill{display:inline-flex;align-items:center;gap:3px;font-size:11px;font-weight:600;padding:1px 7px;border-radius:99px;background:var(--soft-2);color:var(--accent);border:1px solid color-mix(in srgb,var(--accent) 25%,var(--line))}
+.doc-tag-row{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+
 @media(max-width:1180px){
   .layout,.layout.has-doc{grid-template-columns:236px minmax(0,1fr)}
   .sidebar{position:static;max-height:none}
@@ -238,6 +253,13 @@ details[open]>summary::before{content:"▾ "}
   .doc-search-input{flex:1 1 100%;min-width:0}
   .doc-grid{grid-template-columns:1fr}
   input,select,textarea{font-size:15px}
+}
+@media(max-width:520px){
+  .doc-row{flex-wrap:wrap;align-items:flex-start;gap:8px;padding:10px 8px}
+  .doc-row > .grow{flex:1 1 calc(100% - 82px);min-width:140px}
+  .doc-item-actions{flex:1 1 100%;width:100%;padding-top:6px;border-top:1px dashed var(--line-soft);justify-content:flex-start}
+  .doc-ctx-menu{right:auto;left:0}
+  .doc-bulk-bar{gap:5px}
 }
 </style>
 </head>
@@ -478,6 +500,42 @@ details[open]>summary::before{content:"▾ "}
             <a class="btn btn-sm {{ ($layout ?? 'list') === 'list' ? 'btn-primary' : '' }}" href="{{ request()->fullUrlWithQuery(['layout' => 'list']) }}" title="Danh sách">☰</a>
             <a class="btn btn-sm {{ ($layout ?? 'list') === 'grid' ? 'btn-primary' : '' }}" href="{{ request()->fullUrlWithQuery(['layout' => 'grid']) }}" title="Lưới">⊞</a>
           </div>
+          @php
+            $hasAdvFilter = request()->filled('ext') || request()->filled('tag') || request()->filled('date_from') || request()->filled('date_to') || request()->filled('creator') || (request('sort') && request('sort') !== 'updated_desc') || request()->boolean('in_content');
+          @endphp
+          <details class="doc-adv-filters" @if ($hasAdvFilter) open @endif>
+            <summary>Bộ lọc nâng cao</summary>
+            <div class="doc-adv-grid">
+              <select name="ext" aria-label="Định dạng tệp">
+                <option value="">Mọi định dạng</option>
+                @foreach (['pdf' => 'PDF', 'docx' => 'DOCX', 'md' => 'Markdown', 'txt' => 'TXT', 'csv' => 'CSV', 'json' => 'JSON', 'img' => 'Ảnh (PNG/JPG)'] as $ek => $el)
+                  <option value="{{ $ek }}" @selected(request('ext') === $ek)>{{ $el }}</option>
+                @endforeach
+              </select>
+              @if (! empty($tagsAvailable) && isset($availableTags) && $availableTags->count())
+                <select name="tag" aria-label="Lọc theo thẻ">
+                  <option value="">Mọi thẻ (tag)</option>
+                  @foreach ($availableTags as $at)
+                    <option value="{{ $at->slug }}" @selected(request('tag') === $at->slug)>#{{ $at->name }}</option>
+                  @endforeach
+                </select>
+              @endif
+              <input type="date" name="date_from" value="{{ request('date_from') }}" aria-label="Từ ngày" title="Từ ngày">
+              <input type="date" name="date_to" value="{{ request('date_to') }}" aria-label="Đến ngày" title="Đến ngày">
+              <input type="text" name="creator" value="{{ request('creator') }}" placeholder="Người tạo (email/tên)" aria-label="Người tạo" style="max-width:170px">
+              <select name="sort" aria-label="Sắp xếp">
+                <option value="updated_desc" @selected(request('sort', 'updated_desc') === 'updated_desc')>Mới cập nhật</option>
+                <option value="updated_asc" @selected(request('sort') === 'updated_asc')>Cũ nhất</option>
+                <option value="title_asc" @selected(request('sort') === 'title_asc')>Tên A → Z</option>
+                <option value="title_desc" @selected(request('sort') === 'title_desc')>Tên Z → A</option>
+              </select>
+              <label class="row" style="font-size:12px;gap:4px"><input type="checkbox" name="in_content" value="1" @checked(request()->boolean('in_content'))> Tìm trong nội dung</label>
+              <button class="btn-sm btn-primary" type="submit">Áp dụng</button>
+              @if ($hasAdvFilter || request()->filled('q') || request()->filled('doc_type'))
+                <a class="btn btn-sm" href="/modules/documents{{ $scope ? '?scope='.$scope : ($folder ? '?folder='.$folder->id : '') }}">Xóa lọc</a>
+              @endif
+            </div>
+          </details>
         </form>
       </div>
 
@@ -542,6 +600,28 @@ details[open]>summary::before{content:"▾ "}
         </div>
       @endif
 
+      @if (! $archived && $documents->count())
+        <form id="doc-bulk-form" method="post" action="/modules/documents/bulk" class="doc-bulk-bar">@csrf
+          <small><b>Thao tác hàng loạt</b> (tick chọn tài liệu bên dưới):</small>
+          @if ($trashed)
+            <button class="btn-sm btn-primary" type="submit" name="action" value="restore">Khôi phục đã chọn</button>
+          @else
+            <button class="btn-sm" type="submit" name="action" value="favorite">★ Đảo yêu thích</button>
+            @if ($folderOptions->where('owner_id', auth()->id())->count())
+              <select name="target_folder" aria-label="Thư mục đích hàng loạt">
+                <option value="">Chọn thư mục đích...</option>
+                @foreach ($folderOptions->where('owner_id', auth()->id()) as $bf)
+                  <option value="{{ $bf->id }}">{{ str_repeat('· ', $bf->depth).$bf->name }}</option>
+                @endforeach
+              </select>
+              <label class="row" style="font-size:11.5px;gap:4px"><input type="checkbox" name="confirm_acl" value="1"> Cho phép mở rộng ACL</label>
+              <button class="btn-sm" type="submit" name="action" value="move">Di chuyển</button>
+            @endif
+            <button class="btn-sm btn-danger" type="submit" name="action" value="trash">Chuyển thùng rác</button>
+          @endif
+        </form>
+      @endif
+
       <div class="{{ ($layout ?? 'list') === 'grid' && ! $trashed ? 'doc-grid' : 'doc-list' }}">
       @forelse ($documents as $doc)
         @php
@@ -549,6 +629,9 @@ details[open]>summary::before{content:"▾ "}
           $isStarred = in_array((int) $doc->id, $favoriteIds ?? [], true);
         @endphp
         <div class="{{ ($layout ?? 'list') === 'grid' && ! $trashed ? 'doc-card' : 'doc-row' }}">
+          @if (! $archived)
+            <input class="doc-check" type="checkbox" name="document_ids[]" value="{{ $doc->id }}" form="doc-bulk-form" aria-label="Chọn {{ $doc->title }}">
+          @endif
           <div class="doc-icon doc-ext-{{ strtolower($extBadge) }}" aria-hidden="true">{{ mb_substr($extBadge, 0, 4) }}</div>
           <div class="grow" style="min-width:0">
             @if ($archived || $trashed)
@@ -562,6 +645,13 @@ details[open]>summary::before{content:"▾ "}
               · {{ $doc->updated_at->format('d/m/Y H:i') }}
               @if ($doc->trash_reason) · Lý do: {{ $doc->trash_reason }} @endif
             </p>
+            @if (! empty($tagsAvailable) && $doc->relationLoaded('tags') && $doc->tags->count())
+              <div class="doc-tag-row">
+                @foreach ($doc->tags->take(5) as $dt)
+                  <a class="doc-tag-pill" href="?tag={{ $dt->slug }}">#{{ $dt->name }}</a>
+                @endforeach
+              </div>
+            @endif
           </div>
           <div class="row doc-item-actions">
             @if ($doc->doc_type_code)<span class="tag tag-info">{{ $doc->doc_type_code }}</span>@endif

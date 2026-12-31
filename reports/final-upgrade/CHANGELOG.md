@@ -20,3 +20,18 @@
 - **`DSC-AI-02` v2:** Template-disjoint pool (`720` threads, `1,775` instances, `skeleton_overlap` **`57.76% → 0.0%`**). Test Macro-F1 **`1.0000`**, blind OOD **`1.0000`**.
 - **UI & Pipeline dữ liệu thật:** Thêm ghi đè nhãn/thư mục AI đề xuất (Human-in-the-loop + audit) cho Documents; hiển thị độ tin cậy/abstain warning trên Discuss AI; tạo `ingest_real_data.py` + CSV templates + 5 tài liệu AI (`AI_DATA_AUDIT.md`, `AI_TRAINING_REPORT.md`, `AI_EVALUATION_REPORT.md`, `AI_MODEL_CARD.md`, `DATA_COLLECTION_GUIDE.md`).
 - **Offline Guard:** `AI/Documents` (11 file, 64/64 PASS) & `AI/Discuss` (12 file, 64/64 PASS) — `0` import mạng.
+
+## Giai đoạn 3 — Hoàn thiện Discuss Module (2026-12-31, commit `3ae387b`)
+- Thêm migration additive `2026_12_31_000004_discuss_forward_and_soft_delete.php` (`forwarded_from_*` trên `dsc_messages`; `deleted_at`/`deleted_by`/`delete_reason` trên `dsc_channels`, có `down()` sạch).
+- Bổ sung chuyển tiếp tin nhắn (`POST /modules/discuss/api/messages/{messageId}/forward`) có kiểm tra ACL nguồn/đích, tệp đính kèm (`DocumentAccessContract::canDownloadVersion` + `dsc_attachment_revocations`), audit `message.forwarded`.
+- Bổ sung xóa mềm & khôi phục kênh Owner-only, non-DM (`DELETE /api/channels/{id}`, `POST /api/channels/{id}/restore`, `GET /api/channels/deleted`) kèm khóa `row_version`, xác nhận `confirmed=true` + `reason`.
+- Bổ sung `ReplySuggestionService` offline (`GET /api/channels/{id}/reply-suggestions`), kênh Presence Reverb `discuss.presence.{channelId}` + `REVERB_INTEGRATION_PROPOSAL.md`, và UI an toàn (`0 innerHTML`).
+- **Kiểm chứng:** 13/13 Discuss PHP suites PASS + 16/16 JS tests PASS.
+
+## Giai đoạn 4 — Hoàn thiện Documents Module (2026-12-31)
+- Thêm migration additive `2026_12_31_000003_documents_tags_quota_and_share_password.php` (`doc_user_quotas`, `doc_tags`, `doc_document_tag`, bổ sung `password_hash`/`access_count`/`last_accessed_at` trên `doc_share_links`, có `down()` sạch).
+- Thêm `StorageQuotaService` (100 MB mặc định, cảnh báo ≥80%, giao dịch `lockForUpdate()` trên upload/copy/purge), `TagService` (tag tự do có dấu phẩy + audit), `BulkDocumentService` (`favorite`/`move`/`trash`/`restore`, tối đa 50 doc/lần, kiểm ACL từng doc).
+- Cập nhật `RenderText` (SHA-256 streaming `hash_file`, giải nén PDF `/FlateDecode` có giới hạn 256 KB/stream & 2 MB tổng + `TJ`, hook Tesseract tùy chọn qua config).
+- Bổ sung route có rate limit: `POST /bulk`, `POST /tags`, `POST /tags/detach`, `POST /s/{token}/unlock` cùng bộ lọc nâng cao (`ext`, `tag`, `date_from`, `date_to`, `creator`, `sort`, `in_content`).
+- Cập nhật 4 Blade views (`workspace`, `partials/sidebar`, `partials/inspector_panel`, `share_link`) giữ nguyên invariant **`0 <script>`**, **`0 <svg>`**, `{!! !!}` chỉ `["$renderedCompare", "$renderedPreview"]`; sửa BUG-12 responsive mobile `<=520px`; sửa khoảng trắng `@if`/`@endif` ở `share_link.blade.php`.
+- **Kiểm chứng:** `sync-erp.php --apply` (`0 xung đột`), `documents_core` PASS 138, `documents_extended` PASS 155, `documents_phase14_features` PASS 29, `ai_demo` PASS 102, `check` PASS 66, `sync` OK.

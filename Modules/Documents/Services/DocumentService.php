@@ -20,6 +20,7 @@ final class DocumentService
     public function __construct(
         private readonly DocumentAccessService $access,
         private readonly DocxTextExtractor $docx,
+        private readonly ?StorageQuotaService $quota = null,
     ) {}
 
     public function upload(int $actorId, UploadedFile $file, array $data): DocumentVersion
@@ -98,6 +99,9 @@ final class DocumentService
 
                 $path = $file->store('documents/files', 'local');
                 abort_unless($path, 500);
+
+                // Reserve quota atomically against document owner inside transaction
+                ($this->quota ?? new StorageQuotaService)->assertAndReserve((int) $doc->owner_id, (int) $file->getSize());
 
                 $isExtractable = in_array($mime, self::TEXT_MIMES, true)
                     || $ext === 'docx'
@@ -424,7 +428,9 @@ final class DocumentService
             $versions = $doc->versions()->get();
             $disk = Storage::disk('local');
             $deletedPaths = [];
+            $deletedBytes = 0;
             foreach ($versions as $v) {
+                $deletedBytes += (int) $v->size_bytes;
                 if ($v->storage_path && $disk->exists($v->storage_path)) {
                     $disk->delete($v->storage_path);
                     $deletedPaths[] = $v->storage_path;
@@ -448,6 +454,7 @@ final class DocumentService
                 'row_version' => (int) $doc->row_version + 1,
             ])->save();
             $doc->delete();
+            ($this->quota ?? new StorageQuotaService)->release((int) $doc->owner_id, $deletedBytes);
 
             $this->audit($actorId, 'document', (int) $doc->id, 'purge', ['status' => 'trashed'], [
                 'status' => 'pending_purge',
@@ -484,6 +491,7 @@ final class DocumentService
 
             $ext = strtolower((string) pathinfo((string) $version->original_filename, PATHINFO_EXTENSION));
             $newStoragePath = 'documents/files/'.\Illuminate\Support\Str::uuid()->toString().($ext ? '.'.$ext : '');
+            ($this->quota ?? new StorageQuotaService)->assertAndReserve($actorId, (int) $version->size_bytes);
             abort_unless($disk->copy($version->storage_path, $newStoragePath), 500, 'Không thể sao chép tệp.');
 
             $title = trim((string) ($newTitle ?? ''));

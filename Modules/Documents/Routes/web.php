@@ -27,6 +27,9 @@ Route::prefix('modules/documents')->name('modules.documents.')
         Route::post('/folders/access', 'folderAccess')->middleware('throttle:documents-share')->name('folderAccess');
         Route::post('/move', 'move')->middleware('throttle:documents-mutate')->name('move');
         Route::post('/copy', 'copy')->middleware('throttle:documents-mutate')->name('copy');
+        Route::post('/bulk', 'bulk')->middleware('throttle:documents-mutate')->name('bulk');
+        Route::post('/tags', 'attachTags')->middleware('throttle:documents-mutate')->name('tags.attach');
+        Route::post('/tags/detach', 'detachTag')->middleware('throttle:documents-mutate')->name('tags.detach');
         Route::post('/favorite', 'favorite')->name('favorite');
         Route::post('/upload', 'upload')->middleware('throttle:documents-upload')->name('upload');
         Route::post('/current', 'selectVersion')->name('selectVersion');
@@ -41,6 +44,7 @@ Route::prefix('modules/documents')->name('modules.documents.')
         Route::post('/metadata/schemas', 'saveMetadataSchema')->name('metadata.schemas');
         Route::post('/metadata/values', 'saveMetadataValues')->name('metadata.values');
         Route::get('/s/{token}', 'showShareLink')->middleware('throttle:documents-share')->name('shareLink.show');
+        Route::post('/s/{token}/unlock', 'unlockShareLink')->middleware('throttle:documents-share')->name('shareLink.unlock');
         Route::get('/versions/{id}', 'download')->middleware('throttle:documents-download')->name('download');
 
         // Extended folder lifecycle & ACL routes (DOC-MF-01, DOC-MF-04)

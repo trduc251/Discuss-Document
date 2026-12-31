@@ -122,4 +122,28 @@
       </form>
     </details>
   @endif
+
+  @if (! empty($quotaSummary))
+    @php
+      $qUsedMb = number_format(((int) ($quotaSummary['used_bytes'] ?? 0)) / 1048576, 1);
+      $qTotalMb = number_format(((int) ($quotaSummary['quota_bytes'] ?? 104857600)) / 1048576, 0);
+      $qPct = min(100, max(0, (float) ($quotaSummary['percent'] ?? 0)));
+      $qCls = ! empty($quotaSummary['exceeded']) ? 'danger' : (! empty($quotaSummary['warning']) ? 'warn' : '');
+    @endphp
+    <div class="quota-box" role="region" aria-label="Dung lượng lưu trữ">
+      <div class="spread">
+        <small><b>Dung lượng</b></small>
+        <small>{{ $qPct }}%</small>
+      </div>
+      <div class="quota-bar" aria-hidden="true">
+        <div class="quota-fill {{ $qCls }}" style="width:{{ $qPct }}%"></div>
+      </div>
+      <small>{{ $qUsedMb }} MB / {{ $qTotalMb }} MB</small>
+      @if (! empty($quotaSummary['exceeded']))
+        <div style="margin-top:4px"><span class="tag tag-danger">Đã vượt hạn mức!</span></div>
+      @elseif (! empty($quotaSummary['warning']))
+        <div style="margin-top:4px"><span class="tag tag-warn">Sắp đầy dung lượng</span></div>
+      @endif
+    </div>
+  @endif
 </aside>

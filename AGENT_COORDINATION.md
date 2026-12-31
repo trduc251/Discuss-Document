@@ -3,8 +3,8 @@
 - **Repository chính thức:** `C:\workspace\ERP-Local\Discuss-Document`
 - **Runtime dùng chung:** `C:\workspace\ERP-Local\PrivateCore\Runtime`
 - **Nhánh Git đang làm việc:** `upgrade/final-completion` (tạo từ `integration/fullstack-upgrade @ 795b5a9`)
-- **Commit HEAD gần nhất (trước khi thêm file này):** `e179434`
-- **Cập nhật lần cuối:** 2026-12-31 (sau khi hoàn tất Giai đoạn 2 — AI Offline v2)
+- **Commit HEAD gần nhất (trước khi cập nhật):** `3ae387b` (Stage 3 Discuss xong; chuẩn bị commit Stage 4 Documents)
+- **Cập nhật lần cuối:** 2026-12-31 (sau khi hoàn tất Giai đoạn 4 — Documents Module)
 - **Thư mục sao lưu an toàn (ngoài Git):** `C:\workspace\ERP-Local\backup-final-upgrade-20261231\` (`env.bak`, `database.sqlite`, `ai-checkpoints-v1/`)
 
 > **Quy tắc phối hợp bắt buộc cho mọi Agent:**
@@ -41,18 +41,27 @@
 - **UI & Real-data Kit:** Thêm override nhãn/thư mục AI đề xuất (Human-in-the-loop + audit `ai_suggestion_override`) cho Documents; hiển thị độ tin cậy/abstain warning trên Discuss AI; tạo `AI/{Documents,Discuss}/ingest_real_data.py` + CSV templates + 5 tài liệu AI (`AI_DATA_AUDIT.md`, `AI_TRAINING_REPORT.md`, `AI_EVALUATION_REPORT.md`, `AI_MODEL_CARD.md`, `DATA_COLLECTION_GUIDE.md`).
 - **Kiểm chứng:** Cả 2 suite Python AI (`64/64` + `64/64` PASS, `0` import mạng), 6/6 PHP suites PASS (`documents_core`, `documents_extended`, `documents_phase14_features`, `discuss_ai_model`, `discuss_ai_threads`, `ai_demo`), script mù `AI/evaluate_phase16_audit.py` KHÔNG bị sửa.
 
+### Giai đoạn 3 — Hoàn thiện Discuss Module (commit `3ae387b`)
+- Migration additive `2026_12_31_000004_discuss_forward_and_soft_delete.php`, Forward tin nhắn kiểm ACL/tệp, Soft Delete/Restore kênh Owner-only, `ReplySuggestionService` offline, Reverb Presence channel `discuss.presence.{channelId}` + `REVERB_INTEGRATION_PROPOSAL.md`, UI an toàn (`0 innerHTML`, `apiJson`).
+- **Kiểm chứng:** 13/13 Discuss PHP suites PASS + 16/16 JS tests PASS.
+
+### Giai đoạn 4 — Hoàn thiện Documents Module (commit hiện tại)
+- Migration additive `2026_12_31_000003_documents_tags_quota_and_share_password.php`, `Tag.php`, `StorageQuotaService.php` (100 MB, warn 80%, `lockForUpdate()`), `TagService.php`, `BulkDocumentService.php` (max 50, ACL từng doc).
+- Cập nhật `DocumentService`, `RenderText` (streaming SHA-256, `/FlateDecode` bounded + `TJ`, optional Tesseract hook), `DocumentsController`, `routes/web.php`, và 4 Blade views (`workspace`, `sidebar`, `inspector_panel`, `share_link`) + sửa BUG-12 mobile `<=520px`.
+- **Kiểm chứng:** `workspace.blade.php` invariants (`0 <script>`, `0 <svg>`, raw=`["$renderedCompare", "$renderedPreview"]`), `sync-erp.php --apply` (`0 xung đột`), `documents_core` PASS 138, `documents_extended` PASS 155, `documents_phase14_features` PASS 29, `ai_demo` PASS 102, `check` PASS 66, `sync` OK.
+
 ---
 
 ## 2. Những công việc đang thực hiện (Antigravity)
 
-- **Giai đoạn 3 — Hoàn thiện Discuss Module:** Migration `2026_12_31_000004_discuss_forward_and_soft_delete.php`, Message Forwarding có kiểm ACL/tệp, Channel Soft Delete/Restore (Owner-only), Offline Reply Suggestions, Reverb Presence channel + `REVERB_INTEGRATION_PROPOSAL.md`, nối UI an toàn (`el()`/`textContent`, 0 `innerHTML`).
+- **Giai đoạn 5 — Rà soát bảo mật & database:** Chạy 2 migration additive mới lên `PrivateCore/Runtime`, kiểm tra `integrity_check` / `foreign_key_check`, test rollback `up → down → up` trên SQLite `:memory:`, kiểm tra tĩnh XSS/SQLi/boundary/secrets/SQL portability, xuất `reports/final-upgrade/SECURITY_REPORT.md`.
 
 ---
 
 ## 3. Những công việc chưa thực hiện
 
-- [ ] **Giai đoạn 3:** Hoàn thiện Discuss Module (Forward, Soft Delete/Restore, Reply Suggestions, Reverb Presence prep, UI/UX)
-- [ ] **Giai đoạn 4:** Hoàn thiện Documents Module (Quota dung lượng, Tag tự do `doc_tags`, lọc nâng cao, Share Link password + `access_count`, Bulk Actions thuần HTML5, PDF `/FlateDecode` + OCR hook, sửa mobile `360px`/`390px`)
+- [x] **Giai đoạn 3:** Hoàn thiện Discuss Module (Forward, Soft Delete/Restore, Reply Suggestions, Reverb Presence prep, UI/UX)
+- [x] **Giai đoạn 4:** Hoàn thiện Documents Module (Quota dung lượng, Tag tự do `doc_tags`, lọc nâng cao, Share Link password + `access_count`, Bulk Actions thuần HTML5, PDF `/FlateDecode` + OCR hook, sửa mobile `360px`/`390px`)
 - [ ] **Giai đoạn 5:** Rà soát bảo mật & database (`up → down → up`, XSS/SQLi/boundary/secrets/SQL portability, `SECURITY_REPORT.md`)
 - [ ] **Giai đoạn 6:** Kiểm tra hiệu năng O(1) SQL + load test cô lập 10→25→50→100 CCU (`PERFORMANCE_REPORT.md`)
 - [ ] **Giai đoạn 7:** Bộ cấu hình Docker Compose production (`deploy/docker/`, `DEPLOYMENT_REPORT.md`)
@@ -66,8 +75,8 @@
 
 | Thư mục / Tệp | Chủ sở hữu / Trạng thái | Ghi chú cho Agent khác |
 | --- | :---: | --- |
-| `Modules/Discuss/**` | 🔒 **LOCKED (Antigravity)** | Đang làm Giai đoạn 3 — **KHÔNG sửa** |
-| `Modules/Documents/**` | 🔒 **LOCKED (Antigravity)** | Sẽ làm tiếp ở Giai đoạn 4 — **KHÔNG sửa** |
+| `Modules/Discuss/**` | 🔒 **LOCKED (Antigravity)** | Đã xong GĐ 3, giữ khóa cho kiểm thử GĐ 5/8 — **KHÔNG sửa** |
+| `Modules/Documents/**` | 🔒 **LOCKED (Antigravity)** | Đã xong GĐ 4, giữ khóa cho kiểm thử GĐ 5/8 — **KHÔNG sửa** |
 | `tests/discuss_final_upgrade.php`, `tests/documents_final_upgrade.php`, `tests/js/discuss-upgrade.test.mjs` | 🔒 **LOCKED (Antigravity)** | Dành cho Giai đoạn 3/4/8 |
 | `PrivateCore/Runtime/**` (`sync-erp.php`, `artisan migrate`, `database.sqlite`) | 🔒 **LOCKED (Antigravity)** | Chỉ Antigravity chạy đồng bộ & migration |
 | `AI/**` | ✅ **FROZEN (Hoàn tất v2)** | Không sửa khi chưa chạy lại `test_ai_integration.py` + `evaluate_phase16_audit.py` |
@@ -85,7 +94,7 @@
 | :---: | --- | --- | :---: |
 | **C1 — DevOps Docker** | `deploy/docker/{Dockerfile,compose.yaml,.dockerignore,.env.example,nginx/default.conf,php/php.ini,php/opcache.ini,scripts/backup.sh,scripts/restore.sh}` + `reports/final-upgrade/DEPLOYMENT_REPORT.md` | Tạo bộ Docker Compose production (Nginx + PHP 8.4-FPM + OPcache + PostgreSQL 16 + MySQL 8 profile + Redis + queue-worker + Reverb profile + internal egress-deny AI network + healthcheck + JSON log rotation + HTTPS template + `SESSION_SECURE_COOKIE=true`). Ghi rõ runtime Docker chưa cài trên máy Windows (`🔒 BLOCKED`). | ⚪ Chưa nhận |
 | **C2 — Tài liệu bảo vệ tiếng Việt** | `reports/final-upgrade/docs/{DISCUSS_THESIS_DOC,DOCUMENTS_THESIS_DOC}.md`, `reports/final-upgrade/{DEMO_SCRIPT_DISCUSS,DEMO_SCRIPT_DOCUMENTS,PRESENTATION_QA,INSTALLATION_GUIDE,TROUBLESHOOTING}.md` | Viết tài liệu đồ án đại học tiếng Việt đủ 20 mục + Mermaid (Use Case, ERD, Sequence), kịch bản demo 7–10 phút/đồ án, ≥20 câu hỏi phản biện/đồ án bám mã nguồn thật (`Modules/Discuss`, `Modules/Documents`, `AI/`). Để marker `[UPDATE_AFTER_STAGE_8]` cho số liệu test cuối nếu viết trước khi Giai đoạn 8 xong. | ⚪ Chưa nhận |
-| **C3 — Công cụ hiệu năng & DB portability** | `tools/load_test_isolated.py`, `tools/check_sql_portability.py` | Viết script load test cô lập Python stdlib (clone SQLite, cổng `8091`, 10/25/50/100 CCU, đo throughput/P50/P95/P99/error rate/CPU/RAM, tự dừng & xóa clone) và script kiểm tra tĩnh tương thích migration/raw SQL trên SQLite/MySQL/PostgreSQL/SQL Server. **Không** đặt script mạng vào `AI/`. | ⚪ Chưa nhận |
+| **C3 — Công cụ hiệu năng & DB portability** | `tools/load_test_isolated.py`, `tools/check_sql_portability.py` | Viết script load test cô lập Python stdlib (clone SQLite, cổng `8091`, 10/25/50/100 CCU, đo throughput/P50/P95/P99/error rate/CPU/RAM, tự dừng & xóa clone) và script kiểm tra tĩnh tương thích migration/raw SQL trên SQLite/MySQL/PostgreSQL/SQL Server. **Không** đặt script mạng vào `AI/`. | 🟡 Codex đang làm · feat/agent02-isolated-checks |
 
 *Khi Codex nhận Track nào, vui lòng cập nhật cột Trạng thái thành `🟡 Codex đang làm` và không chạm vào file ngoài Track đã nhận.*
 
@@ -111,7 +120,9 @@
   - `795b5a9` — Mốc kiểm toán độc lập trước nâng cấp
   - `04cabae` — `fix(stage-1): add Documents rate limiting, smart AI status polling, and Stage 0/1 reports`
   - `e179434` — `feat(stage-2): template-disjoint AI v2 upgrade, real-data ingestion kit, override UI, and 5 AI reports`
-  - *(commit hiện tại)* — `docs: add AGENT_COORDINATION.md for Antigravity and ChatGPT Codex`
+  - `b2f41fd` — `docs: add AGENT_COORDINATION.md for Antigravity and ChatGPT Codex`
+  - `3ae387b` — `feat(stage-3): Discuss forward message, channel soft-delete/restore, offline reply suggestions, and Reverb presence channel`
+  - *(commit hiện tại)* — `feat(stage-4): Documents storage quota, freeform tags, advanced filters, password share links, bulk actions, PDF FlateDecode, and mobile wrap fix`
 - **Uncommitted có chủ đích:** `reports/independent-audit-20261231/` (giữ nguyên làm mốc tham chiếu chỉ đọc).
 
 ---
@@ -124,7 +135,7 @@
 | **BUG-09 / BLK-06** | P2 | ⚪ UNVERIFIED | `100 CCU < 5s` chưa xác minh được trên production Nginx + PHP-FPM/Octane (máy local chỉ có PHP built-in server). |
 | **BUG-10** | P2 | 🟡 PARTIAL | File nguyên khối lớn (`DocumentsController.php`, `discuss-app.js`) & một số alias route song song (tách nhẹ khi thêm tính năng nếu cần, ưu tiên giữ ổn định & 100% pass). |
 | **BUG-11 / BLK-03** | P2 | 🔒 BLOCKED | Chưa cài Tesseract OCR cục bộ (sẽ thêm `/FlateDecode` PHP thuần + hook Tesseract tùy chọn ở Giai đoạn 4). |
-| **BUG-12** | P3 | 🟡 Đang chờ GĐ 4 | List View Documents ở `390px` metadata wrap ~5 dòng (sẽ sửa CSS responsive ở Giai đoạn 4). |
+| **BUG-12** | P3 | ✅ ĐÃ SỬA (chờ E2E GĐ 8) | List View Documents ở `<=520px` đã thêm responsive flex-wrap cho `.doc-row` và `.doc-item-actions`. |
 | **BLK-01** | P1 | 🔒 BLOCKED | Thiếu dữ liệu doanh nghiệp thật đã ẩn danh & gán nhãn 2 người cho `DATA-01` (đã có pipeline `ingest_real_data.py`). |
 | **BLK-02** | P2 | 🔒 BLOCKED | `docker` chưa cài trên máy Windows (đã mở Track C1 để chuẩn bị đầy đủ file). |
 | **BLK-05** | P2 | ⚪ UNVERIFIED | Chưa test chạy migration trực tiếp trên MySQL / PostgreSQL / SQL Server. |

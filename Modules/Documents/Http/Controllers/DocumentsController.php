@@ -6,6 +6,8 @@ use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -19,6 +21,7 @@ use Modules\Documents\Models\MetadataSchema;
 use Modules\Documents\Models\MetadataValue;
 use Modules\Documents\Models\Permission;
 use Modules\Documents\Models\ShareLink;
+use Modules\Documents\Services\BulkDocumentService;
 use Modules\Documents\Services\DocumentAccessService;
 use Modules\Documents\Services\DocumentAiService;
 use Modules\Documents\Services\DocumentService;
@@ -27,6 +30,8 @@ use Modules\Documents\Services\FolderService;
 use Modules\Documents\Services\MarkdownSanitizerService;
 use Modules\Documents\Services\MetadataService;
 use Modules\Documents\Services\SafeMarkdownRenderer;
+use Modules\Documents\Services\StorageQuotaService;
+use Modules\Documents\Services\TagService;
 
 final class DocumentsController
 {
@@ -39,6 +44,9 @@ final class DocumentsController
         private readonly DocxTextExtractor $docx,
         private readonly MetadataService $metadata,
         private readonly DocumentAiService $ai,
+        private readonly StorageQuotaService $quota,
+        private readonly TagService $tags,
+        private readonly BulkDocumentService $bulkService,
     ) {}
 
     private function ownedFoldersQuery()
@@ -187,6 +195,13 @@ final class DocumentsController
             'layout' => 'nullable|in:list,grid',
             'folder' => 'nullable|integer',
             'doc_type' => 'nullable|string|max:64',
+            'ext' => 'nullable|in:pdf,docx,md,txt,csv,json,img',
+            'tag' => 'nullable|string|max:80',
+            'date_from' => 'nullable|date',
+            'date_to' => 'nullable|date',
+            'creator' => 'nullable|string|max:120',
+            'sort' => 'nullable|in:updated_desc,updated_asc,title_asc,title_desc',
+            'in_content' => 'nullable|boolean',
             'view' => 'nullable|in:preview,source,diff',
         ]);
 
@@ -231,22 +246,79 @@ final class DocumentsController
                 ? Document::where('owner_id', $userId)->whereIn('status', ['trashed', 'pending_purge'])
                 : $this->visible());
 
+        $tagsAvailable = $this->tags->isAvailable();
+        $quotaSummary = $this->quota->summaryForUser($userId);
+        $availableTags = $tagsAvailable
+            ? DB::table('doc_tags')->where('owner_id', $userId)->orderBy('name')->get(['id', 'name', 'slug', 'color'])
+            : collect();
+        $withRelations = ['currentVersion', 'folder'];
+        if ($tagsAvailable) {
+            $withRelations[] = 'tags';
+        }
+        $sortKey = (string) ($r->input('sort') ?? 'updated_desc');
+        $extFilter = (string) ($r->input('ext') ?? '');
+        $tagFilter = trim((string) ($r->input('tag') ?? ''));
+        $creatorFilter = trim((string) ($r->input('creator') ?? ''));
+        $dateFrom = $r->filled('date_from') ? Carbon::parse((string) $r->input('date_from'))->startOfDay() : null;
+        $dateTo = $r->filled('date_to') ? Carbon::parse((string) $r->input('date_to'))->endOfDay() : null;
+        $inContent = $r->boolean('in_content');
+
         $documents = $query
-            ->with(['currentVersion', 'folder'])
+            ->with($withRelations)
             ->when($scope === 'shared', fn ($q) => $q->where('owner_id', '!=', $userId))
             ->when($scope === 'starred', fn ($q) => $favoriteIds !== [] ? $q->whereIn('id', $favoriteIds) : $q->whereRaw('1 = 0'))
             ->when($folder, fn ($q) => $q->where('folder_id', $folder->id))
             ->when($r->filled('doc_type'), fn ($q) => $q->where('doc_type_code', $r->string('doc_type')->toString()))
-            ->when($r->filled('q'), function ($q) use ($r) {
-                $like = '%'.$this->escapeLike((string) $r->q).'%';
-                $q->where(function ($sub) use ($like) {
+            ->when($extFilter !== '', function ($q) use ($extFilter) {
+                $exts = $extFilter === 'img' ? ['png', 'jpg', 'jpeg'] : [$extFilter];
+                $q->whereHas('currentVersion', function ($vq) use ($exts) {
+                    $vq->where(function ($sub) use ($exts) {
+                        foreach ($exts as $ex) {
+                            $sub->orWhereRaw("LOWER(original_filename) LIKE ? ESCAPE '!'", ['%.'.$ex]);
+                        }
+                    });
+                });
+            })
+            ->when($tagsAvailable && $tagFilter !== '', fn ($q) => $q->whereHas('tags', fn ($tq) => $tq->where('slug', $tagFilter)))
+            ->when($dateFrom, fn ($q) => $q->where('updated_at', '>=', $dateFrom))
+            ->when($dateTo, fn ($q) => $q->where('updated_at', '<=', $dateTo))
+            ->when($creatorFilter !== '', function ($q) use ($creatorFilter) {
+                $like = '%'.$this->escapeLike(mb_strtolower($creatorFilter)).'%';
+                $ownerIds = User::query()
+                    ->whereRaw("LOWER(email) LIKE ? ESCAPE '!'", [$like])
+                    ->orWhereRaw("LOWER(name) LIKE ? ESCAPE '!'", [$like])
+                    ->pluck('id');
+                $q->whereIn('owner_id', $ownerIds->isNotEmpty() ? $ownerIds : [-1]);
+            })
+            ->when($r->filled('q'), function ($q) use ($r, $inContent) {
+                $rawTerm = (string) $r->q;
+                $like = '%'.$this->escapeLike($rawTerm).'%';
+                $q->where(function ($sub) use ($like, $rawTerm, $inContent) {
                     $sub->whereRaw("title LIKE ? ESCAPE '!'", [$like])
                         ->orWhereRaw("code LIKE ? ESCAPE '!'", [$like])
                         ->orWhereRaw("doc_type_code LIKE ? ESCAPE '!'", [$like])
                         ->orWhereHas('currentVersion', fn ($vq) => $vq->whereRaw("original_filename LIKE ? ESCAPE '!'", [$like]));
+                    if ($inContent) {
+                        $sub->orWhereHas('metadataValues', fn ($mq) => $mq->whereRaw("value_json LIKE ? ESCAPE '!'", [$like]));
+                        // Match bounded streamed text previews for currently visible documents only (never loads whole huge files into RAM)
+                        $candIds = $this->visible()->with('currentVersion')->limit(120)->get()
+                            ->filter(function ($cand) use ($rawTerm) {
+                                $txt = $this->documentService->readPreviewBounded($cand->currentVersion, 8000);
+
+                                return $txt !== null && mb_stripos($txt, $rawTerm) !== false;
+                            })
+                            ->pluck('id')
+                            ->all();
+                        if ($candIds !== []) {
+                            $sub->orWhereIn('id', $candIds);
+                        }
+                    }
                 });
             })
-            ->latest('updated_at')
+            ->when($sortKey === 'updated_asc', fn ($q) => $q->orderBy('updated_at', 'asc'))
+            ->when($sortKey === 'title_asc', fn ($q) => $q->orderBy('title', 'asc'))
+            ->when($sortKey === 'title_desc', fn ($q) => $q->orderBy('title', 'desc'))
+            ->when($sortKey === 'updated_desc', fn ($q) => $q->latest('updated_at'))
             ->simplePaginate(30)
             ->withQueryString();
 
@@ -317,7 +389,9 @@ final class DocumentsController
 
         $shareLinks = $owner
             ? $document->shareLinks()
-                ->select(['id', 'document_id', 'version_id', 'allowed_actions', 'expires_at', 'revoked_at', 'created_by', 'created_at'])
+                ->select(Schema::hasColumn('doc_share_links', 'access_count')
+                    ? ['id', 'document_id', 'version_id', 'allowed_actions', 'password_hash', 'access_count', 'last_accessed_at', 'expires_at', 'revoked_at', 'created_by', 'created_at']
+                    : ['id', 'document_id', 'version_id', 'allowed_actions', 'expires_at', 'revoked_at', 'created_by', 'created_at'])
                 ->orderByDesc('id')
                 ->limit(25)
                 ->get()
@@ -380,7 +454,8 @@ final class DocumentsController
             'shared', 'sharedUsers', 'docPermissions', 'docGrantRows', 'availableRoles', 'shareLinks',
             'schemas', 'activeSchemas', 'allSchemas', 'metadataValues', 'metadataByKey',
             'aiJobs', 'aiSuggestions', 'auditLogs', 'auditActors', 'trashedFolders',
-            'archived', 'trashed', 'scope', 'counts', 'breadcrumb', 'viewMode', 'layout', 'favoriteIds'
+            'archived', 'trashed', 'scope', 'counts', 'breadcrumb', 'viewMode', 'layout', 'favoriteIds',
+            'quotaSummary', 'availableTags', 'tagsAvailable'
         ));
     }
 
@@ -913,6 +988,7 @@ final class DocumentsController
             'version_id' => 'nullable|integer',
             'allowed_actions' => 'nullable',
             'expires_at' => 'nullable|date|after:now',
+            'password' => 'nullable|string|min:4|max:64',
             'row_version' => 'nullable|integer',
             'expected_row_version' => 'nullable|integer',
         ]);
@@ -937,8 +1013,11 @@ final class DocumentsController
         $plainToken = bin2hex(random_bytes(32));
         $tokenHash = hash('sha256', $plainToken);
         $expiresAt = $r->filled('expires_at') ? Carbon::parse((string) $r->input('expires_at')) : null;
+        $passwordHash = ($r->filled('password') && Schema::hasColumn('doc_share_links', 'password_hash'))
+            ? Hash::make((string) $r->input('password'))
+            : null;
 
-        $docId = DB::transaction(function () use ($r, $actions, $tokenHash, $expiresAt) {
+        $docId = DB::transaction(function () use ($r, $actions, $tokenHash, $expiresAt, $passwordHash) {
             $doc = $this->owned($r);
             $this->assertRowVersion($r, $doc);
             $versionId = null;
@@ -946,20 +1025,25 @@ final class DocumentsController
                 $version = $doc->versions()->where('storage_status', 'stored')->findOrFail($r->integer('version_id'));
                 $versionId = (int) $version->id;
             }
-            $link = ShareLink::forceCreate([
+            $linkAttrs = [
                 'document_id' => $doc->id,
                 'version_id' => $versionId,
                 'token_hash' => $tokenHash,
                 'allowed_actions' => $actions,
                 'expires_at' => $expiresAt,
                 'created_by' => auth()->id(),
-            ]);
+            ];
+            if ($passwordHash !== null) {
+                $linkAttrs['password_hash'] = $passwordHash;
+            }
+            $link = ShareLink::forceCreate($linkAttrs);
             $doc->forceFill(['row_version' => (int) $doc->row_version + 1])->save();
             $this->audit('document', (int) $doc->id, 'share_link_create', [
                 'share_link_id' => $link->id,
                 'version_id' => $versionId,
                 'allowed_actions' => $actions,
                 'expires_at' => $expiresAt?->toIso8601String(),
+                'has_password' => $passwordHash !== null,
             ]);
 
             return (int) $doc->id;
@@ -1041,6 +1125,21 @@ final class DocumentsController
         $canDownload = in_array('download', $allowed, true);
         $canView = in_array('view', $allowed, true);
 
+        if (! empty($link->password_hash) && ! session("doc_share_unlocked.{$link->id}")) {
+            $preview = null;
+            $renderedPreview = null;
+            $needsPassword = true;
+
+            return view('documents::share_link', compact('doc', 'version', 'link', 'preview', 'renderedPreview', 'canDownload', 'needsPassword', 'token'));
+        }
+
+        if (Schema::hasColumn('doc_share_links', 'access_count')) {
+            DB::table('doc_share_links')->where('id', $link->id)->update([
+                'access_count' => DB::raw('access_count + 1'),
+                'last_accessed_at' => now(),
+            ]);
+        }
+
         if ($r->boolean('download')) {
             abort_unless($canDownload, 403, 'Liên kết này không cho phép tải xuống.');
             abort_unless(Storage::disk('local')->exists($version->storage_path), 404);
@@ -1070,6 +1169,71 @@ final class DocumentsController
         return view('documents::share_link', compact('doc', 'version', 'link', 'preview', 'renderedPreview', 'canDownload'));
     }
 
+    public function unlockShareLink(Request $r, string $token)
+    {
+        abort_unless($this->access->isModuleActive(), 404);
+        abort_unless(preg_match('/^[a-f0-9]{64}$/', $token) === 1, 404);
+        $r->validate(['password' => 'required|string|max:64']);
+        $link = ShareLink::where('token_hash', hash('sha256', $token))->first();
+        abort_if(! $link || $link->revoked_at !== null || ($link->expires_at && $link->expires_at->lte(now())), 410);
+
+        if (empty($link->password_hash) || ! Hash::check((string) $r->input('password'), (string) $link->password_hash)) {
+            $this->audit('document', (int) $link->document_id, 'share_link_unlock_failed', ['share_link_id' => $link->id]);
+
+            return back()->withErrors(['password' => 'Mật khẩu liên kết chia sẻ không chính xác.']);
+        }
+        session()->put("doc_share_unlocked.{$link->id}", true);
+        $this->audit('document', (int) $link->document_id, 'share_link_unlocked', ['share_link_id' => $link->id]);
+
+        return to_route('modules.documents.shareLink.show', ['token' => $token]);
+    }
+
+    public function attachTags(Request $r)
+    {
+        $r->validate([
+            'document' => 'required|integer',
+            'tags' => 'required|string|max:300',
+        ]);
+        $doc = $this->visible('manage')->findOrFail($r->integer('document'));
+        $this->tags->attachFromString((int) auth()->id(), $doc, (string) $r->input('tags'));
+
+        return $this->open((int) $doc->id)->with('status', 'Đã cập nhật thẻ (tag) cho tài liệu.');
+    }
+
+    public function detachTag(Request $r)
+    {
+        $r->validate([
+            'document' => 'required|integer',
+            'tag_id' => 'required|integer',
+        ]);
+        $doc = $this->visible('manage')->findOrFail($r->integer('document'));
+        $this->tags->detach((int) auth()->id(), $doc, $r->integer('tag_id'));
+
+        return $this->open((int) $doc->id)->with('status', 'Đã gỡ thẻ khỏi tài liệu.');
+    }
+
+    public function bulk(Request $r)
+    {
+        $r->validate([
+            'action' => 'required|in:favorite,move,trash,restore',
+            'document_ids' => 'required|array|min:1|max:50',
+            'document_ids.*' => 'integer|min:1',
+            'target_folder' => 'nullable|integer|min:1',
+            'confirm_acl' => 'nullable|boolean',
+            'reason' => 'nullable|string|max:255',
+        ]);
+        $res = $this->bulkService->execute(
+            (int) auth()->id(),
+            (string) $r->input('action'),
+            $r->input('document_ids'),
+            $r->filled('target_folder') ? $r->integer('target_folder') : null,
+            $r->boolean('confirm_acl'),
+            $r->input('reason')
+        );
+
+        return back()->with('status', "Đã xử lý {$res['ok']} tài liệu (bỏ qua {$res['skipped']}).");
+    }
+
     public function openShareLink(Request $r, string $token)
     {
         $resolved = $this->access->resolveShareLink($token);
@@ -1082,8 +1246,20 @@ final class DocumentsController
             ? $doc->versions()->find($link->version_id)
             : $doc->currentVersion;
         abort_unless($version && $version->storage_status->value === 'stored', 410, 'Phiên bản không còn khả dụng.');
-
         $canDownload = in_array('download', $link->allowed_actions ?? [], true);
+        if (! empty($link->password_hash) && ! session("doc_share_unlocked.{$link->id}")) {
+            $preview = null;
+            $renderedPreview = null;
+            $needsPassword = true;
+
+            return view('documents::share_link', compact('doc', 'version', 'link', 'preview', 'renderedPreview', 'canDownload', 'needsPassword', 'token'));
+        }
+        if (Schema::hasColumn('doc_share_links', 'access_count')) {
+            DB::table('doc_share_links')->where('id', $link->id)->update([
+                'access_count' => DB::raw('access_count + 1'),
+                'last_accessed_at' => now(),
+            ]);
+        }
         if ($r->boolean('download') && $canDownload) {
             return Storage::disk('local')->download($version->storage_path, $version->original_filename, [
                 'Cache-Control' => 'private, no-store',

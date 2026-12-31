@@ -5,6 +5,7 @@ namespace Modules\Documents\Models;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Modules\Documents\Enums\DocumentStatus;
@@ -88,5 +89,10 @@ class Document extends Model
     public function aiSuggestions(): HasMany
     {
         return $this->hasMany(AiSuggestion::class, 'document_id');
+    }
+
+    public function tags(): BelongsToMany
+    {
+        return $this->belongsToMany(Tag::class, 'doc_document_tag', 'document_id', 'tag_id');
     }
 }
