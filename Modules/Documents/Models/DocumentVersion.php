@@ -31,6 +31,8 @@ class DocumentVersion extends Model
         return [
             'version_no' => 'integer',
             'size_bytes' => 'integer',
+            'line_count' => 'integer',
+            'warning_flags_json' => 'array',
             'storage_status' => VersionStorageStatus::class,
             'render_status' => VersionRenderStatus::class,
             'created_at' => 'datetime',

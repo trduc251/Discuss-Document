@@ -66,8 +66,10 @@ final class AiAssistant
             array_unshift($messages, $root);
         }
         $names = User::whereIn('id', $active)->pluck('name', 'id')->all();
+        $engine = (string) config('discuss.ai.engine', 'baseline');
+        $versionTag = $engine === 'model' ? 'dsc-ai-python-v1.0' : ThreadAnalyzer::VERSION;
         $hash = hash('sha256', json_encode([
-            ThreadAnalyzer::VERSION, $id, $thread, $channel->row_version, $channel->unit_key, $members, $messages,
+            $versionTag, $id, $thread, $channel->row_version, $channel->unit_key, $members, $messages,
         ], JSON_THROW_ON_ERROR));
 
         return compact('messages', 'names', 'active', 'hash', 'thread') + ['title' => '# '.$channel->name];
@@ -85,8 +87,58 @@ final class AiAssistant
         ];
     }
 
-    public function analyze(array $source, AiTaskCode $task): array
+    public function analyze(array $source, AiTaskCode $task, ?string $cutoff = null): array
     {
+        if ((string) config('discuss.ai.engine', 'baseline') === 'model') {
+            $runner = app(DiscussAiRunner::class);
+            $res = $runner->run($source, $task, $cutoff);
+            if (! empty($res['error'])) {
+                return ['error' => (string) $res['error']];
+            }
+            if (! empty($res['abstained'])) {
+                return [
+                    'reason' => (string) ($res['reason'] ?? 'Không đủ căn cứ để đề xuất.'),
+                    'model_version' => (string) ($res['model_version'] ?? 'dsc-ai-python-v1.0'),
+                    'checkpoint_sha256' => isset($res['checkpoint_sha256']) ? (string) $res['checkpoint_sha256'] : null,
+                    'confidence' => isset($res['confidence']) ? (float) $res['confidence'] : 0.0,
+                    'abstained' => true,
+                ];
+            }
+            if ($task === AiTaskCode::Summary) {
+                $items = array_map(fn ($it) => [
+                    'kind' => (string) ($it['kind'] ?? 'Trao đổi'),
+                    'quote' => (string) ($it['quote'] ?? ''),
+                    'author_id' => (int) ($it['author_id'] ?? 0),
+                    'message_ids' => array_values(array_map('intval', $it['message_ids'] ?? [])),
+                    'confidence' => isset($it['confidence']) ? (float) $it['confidence'] : null,
+                ], $res['items'] ?? []);
+
+                return [
+                    'items' => $items,
+                    'disagreements' => $res['disagreements'] ?? [],
+                    'model_version' => (string) ($res['model_version'] ?? 'dsc-ai-01-softmax-salience-v1.0'),
+                    'checkpoint_sha256' => isset($res['checkpoint_sha256']) ? (string) $res['checkpoint_sha256'] : null,
+                    'confidence' => isset($res['confidence']) ? (float) $res['confidence'] : null,
+                ];
+            }
+
+            $actions = array_map(fn ($a) => [
+                'title' => (string) ($a['title'] ?? ''),
+                'owner_id' => isset($a['owner_id']) && $a['owner_id'] !== null ? (int) $a['owner_id'] : null,
+                'due_at' => $a['due_at'] ?? null,
+                'detected_status' => (string) ($a['detected_status'] ?? 'proposed'),
+                'source_message_ids' => array_values(array_map('intval', $a['source_message_ids'] ?? [])),
+                'confidence' => isset($a['confidence']) ? (float) $a['confidence'] : null,
+            ], $res['actions'] ?? []);
+
+            return [
+                'items' => $actions,
+                'model_version' => (string) ($res['model_version'] ?? 'dsc-ai-02-structured-action-v1.0'),
+                'checkpoint_sha256' => isset($res['checkpoint_sha256']) ? (string) $res['checkpoint_sha256'] : null,
+                'confidence' => isset($res['confidence']) ? (float) $res['confidence'] : null,
+            ];
+        }
+
         $analyzer = new ThreadAnalyzer;
         $items = $task === AiTaskCode::Summary ? $analyzer->summarize($source['messages'])
             : $analyzer->actions($source['messages'], $source['active']);
@@ -125,11 +177,14 @@ final class AiAssistant
                     continue;
                 }
                 $job ??= new AiJob;
+                $defaultModelVer = (string) config('discuss.ai.engine', 'baseline') === 'model'
+                    ? ($task === AiTaskCode::Summary ? 'dsc-ai-01-softmax-salience-v1.0' : 'dsc-ai-02-structured-action-v1.0')
+                    : ThreadAnalyzer::VERSION;
                 $job->forceFill([
                     'channel_id' => $id, 'requested_by' => $userId, 'task_code' => $task,
                     'thread_root_id' => $thread, 'cutoff_at' => now(),
                     'idempotency_key' => $key, 'input_snapshot_hash' => $source['hash'],
-                    'status' => 'queued', 'model_version' => ThreadAnalyzer::VERSION,
+                    'status' => 'queued', 'model_version' => $defaultModelVer,
                     'error_message' => null, 'started_at' => null, 'finished_at' => null,
                 ])->save();
                 AnalyzeSnapshot::dispatch($job->id)->afterCommit();
@@ -156,12 +211,35 @@ final class AiAssistant
                 return;
             }
             $job->forceFill(['started_at' => now(), 'status' => 'running'])->save();
-            $output = $this->analyze($source, $job->task_code) + $this->revisionTrace($job);
+            $output = $this->analyze($source, $job->task_code, $job->cutoff_at->toIso8601String());
+            if (! empty($output['error'])) {
+                $job->forceFill([
+                    'status' => 'failed',
+                    'finished_at' => now(),
+                    'error_message' => 'Không thể xử lý bằng mô hình AI nội bộ, hãy thử lại.',
+                ])->save();
+
+                return;
+            }
+            $trace = $this->revisionTrace($job);
+            if (isset($output['model_version'])) {
+                $trace['model_version'] = $output['model_version'];
+            }
+            if (array_key_exists('confidence', $output)) {
+                $trace['confidence'] = $output['confidence'];
+            }
+            $output = $output + $trace;
             if (! isset($output['reason'])) {
                 $this->saveProposals($job, $output);
             }
-            $job->forceFill(['status' => isset($output['reason']) ? 'abstained' : 'proposed',
-                'finished_at' => now(), 'output_payload' => $output])->save();
+            $job->forceFill([
+                'status' => isset($output['reason']) ? 'abstained' : 'proposed',
+                'model_version' => (string) ($output['model_version'] ?? $job->model_version),
+                'checkpoint_sha256' => isset($output['checkpoint_sha256']) ? mb_substr((string) $output['checkpoint_sha256'], 0, 64) : $job->checkpoint_sha256,
+                'confidence' => isset($output['confidence']) ? max(0.0, min(1.0, (float) $output['confidence'])) : $job->confidence,
+                'finished_at' => now(),
+                'output_payload' => $output,
+            ])->save();
         });
     }
 

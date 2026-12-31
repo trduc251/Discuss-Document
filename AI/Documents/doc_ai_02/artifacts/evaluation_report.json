@@ -1,0 +1,455 @@
+{
+  "task": "DOC-AI-02",
+  "model_version": "doc-ai-02-schema-perceptron-v1.0",
+  "checkpoint_sha256": "e78a09bb5dafab8b9189fb18e8e3b80a154d15e381fd5ba4f60a348040db2cd0",
+  "test_count": 180,
+  "unseen_variant_count": 120,
+  "learned_model": {
+    "field_precision": 0.9808,
+    "field_recall": 0.9166,
+    "field_f1": 0.9476,
+    "unseen_variant_f1": 0.9197,
+    "absent_accuracy": 0.8592,
+    "doc_exact_match": 0.8222,
+    "doc_exact_match_ci_95": {
+      "mean": 0.8222,
+      "lower": 0.7611,
+      "upper": 0.8722
+    }
+  },
+  "baselines": {
+    "regex_template": {
+      "field_precision": 1.0,
+      "field_recall": 0.0876,
+      "field_f1": 0.1612,
+      "unseen_variant_f1": 0.0,
+      "absent_accuracy": 1.0,
+      "doc_exact_match": 0.0111,
+      "doc_exact_match_ci_95": {
+        "mean": 0.0111,
+        "lower": 0.0,
+        "upper": 0.0278
+      }
+    },
+    "frozen_lexical": {
+      "field_precision": 0.8685,
+      "field_recall": 0.6695,
+      "field_f1": 0.7561,
+      "unseen_variant_f1": 0.6499,
+      "absent_accuracy": 0.9718,
+      "doc_exact_match": 0.4056,
+      "doc_exact_match_ci_95": {
+        "mean": 0.4056,
+        "lower": 0.3389,
+        "upper": 0.4722
+      }
+    }
+  },
+  "ablations": {
+    "no_schema_conditioning": {
+      "field_precision": 0.9805,
+      "field_recall": 0.905,
+      "field_f1": 0.9412,
+      "unseen_variant_f1": 0.9188,
+      "absent_accuracy": 0.9155,
+      "doc_exact_match": 0.6889,
+      "doc_exact_match_ci_95": {
+        "mean": 0.6889,
+        "lower": 0.6111,
+        "upper": 0.75
+      }
+    },
+    "no_layout_position": {
+      "field_precision": 0.9804,
+      "field_recall": 0.8458,
+      "field_f1": 0.9082,
+      "unseen_variant_f1": 0.8783,
+      "absent_accuracy": 0.9577,
+      "doc_exact_match": 0.5667,
+      "doc_exact_match_ci_95": {
+        "mean": 0.5667,
+        "lower": 0.4889,
+        "upper": 0.6333
+      }
+    }
+  },
+  "beats_strongest_baseline": true,
+  "error_analysis_count": 89,
+  "error_analysis": [
+    {
+      "id": "doc2_00553",
+      "field": "effective_date",
+      "schema": "contract",
+      "variant": "v19",
+      "hard_case": "clean",
+      "expected": "2026-12-21",
+      "predicted": null,
+      "note": "Missed required/present field"
+    },
+    {
+      "id": "doc2_00553",
+      "field": "contract_value",
+      "schema": "contract",
+      "variant": "v19",
+      "hard_case": "clean",
+      "expected": {
+        "amount": 69000000,
+        "currency": "VND"
+      },
+      "predicted": null,
+      "note": "Missed required/present field"
+    },
+    {
+      "id": "doc2_00553",
+      "field": "signatories",
+      "schema": "contract",
+      "variant": "v19",
+      "hard_case": "clean",
+      "expected": [
+        "Lê Chi",
+        "Nguyễn An"
+      ],
+      "predicted": null,
+      "note": "Missed required/present field"
+    },
+    {
+      "id": "doc2_00554",
+      "field": "attendees",
+      "schema": "meeting_minutes",
+      "variant": "v19",
+      "hard_case": "missing_field",
+      "expected": [
+        "Vũ Lan",
+        "Đỗ Quân",
+        "Trần Bình"
+      ],
+      "predicted": null,
+      "note": "Missed required/present field"
+    },
+    {
+      "id": "doc2_00554",
+      "field": "decisions",
+      "schema": "meeting_minutes",
+      "variant": "v19",
+      "hard_case": "missing_field",
+      "expected": [
+        "Hoàn thiện schema dữ liệu",
+        "Bàn giao kiểm thử trước thứ 6"
+      ],
+      "predicted": null,
+      "note": "Missed required/present field"
+    },
+    {
+      "id": "doc2_00556",
+      "field": "effective_date",
+      "schema": "contract",
+      "variant": "v19",
+      "hard_case": "repeating_table",
+      "expected": "2025-02-16",
+      "predicted": null,
+      "note": "Missed required/present field"
+    },
+    {
+      "id": "doc2_00556",
+      "field": "contract_value",
+      "schema": "contract",
+      "variant": "v19",
+      "hard_case": "repeating_table",
+      "expected": {
+        "amount": 522000000,
+        "currency": "VND"
+      },
+      "predicted": null,
+      "note": "Missed required/present field"
+    },
+    {
+      "id": "doc2_00556",
+      "field": "signatories",
+      "schema": "contract",
+      "variant": "v19",
+      "hard_case": "repeating_table",
+      "expected": [
+        "Nguyễn An",
+        "Bùi Hạnh"
+      ],
+      "predicted": null,
+      "note": "Missed required/present field"
+    },
+    {
+      "id": "doc2_00557",
+      "field": "department",
+      "schema": "meeting_minutes",
+      "variant": "v19",
+      "hard_case": "broken_formula",
+      "expected": "Tài chính",
+      "predicted": null,
+      "note": "Missed required/present field"
+    },
+    {
+      "id": "doc2_00557",
+      "field": "attendees",
+      "schema": "meeting_minutes",
+      "variant": "v19",
+      "hard_case": "broken_formula",
+      "expected": [
+        "Hoàng Minh",
+        "Phạm Dung",
+        "Trần Bình"
+      ],
+      "predicted": [
+        "Tài chính"
+      ],
+      "note": "Value mismatch"
+    },
+    {
+      "id": "doc2_00557",
+      "field": "decisions",
+      "schema": "meeting_minutes",
+      "variant": "v19",
+      "hard_case": "broken_formula",
+      "expected": [
+        "Hoàn thiện schema dữ liệu",
+        "Bàn giao kiểm thử trước thứ 6"
+      ],
+      "predicted": null,
+      "note": "Missed required/present field"
+    },
+    {
+      "id": "doc2_00559",
+      "field": "effective_date",
+      "schema": "contract",
+      "variant": "v19",
+      "hard_case": "combined_hard",
+      "expected": "2026-06-14",
+      "predicted": null,
+      "note": "Missed required/present field"
+    },
+    {
+      "id": "doc2_00559",
+      "field": "contract_value",
+      "schema": "contract",
+      "variant": "v19",
+      "hard_case": "combined_hard",
+      "expected": {
+        "amount": 896000000,
+        "currency": "VND"
+      },
+      "predicted": null,
+      "note": "Missed required/present field"
+    },
+    {
+      "id": "doc2_00559",
+      "field": "signatories",
+      "schema": "contract",
+      "variant": "v19",
+      "hard_case": "combined_hard",
+      "expected": [
+        "Phạm Dung",
+        "Đỗ Quân",
+        "Lê Chi"
+      ],
+      "predicted": null,
+      "note": "Missed required/present field"
+    },
+    {
+      "id": "doc2_00560",
+      "field": "department",
+      "schema": "meeting_minutes",
+      "variant": "v19",
+      "hard_case": "combined_hard",
+      "expected": "Tài chính",
+      "predicted": null,
+      "note": "Missed required/present field"
+    },
+    {
+      "id": "doc2_00560",
+      "field": "attendees",
+      "schema": "meeting_minutes",
+      "variant": "v19",
+      "hard_case": "combined_hard",
+      "expected": [
+        "Lê Chi",
+        "Phạm Dung",
+        "Đỗ Quân"
+      ],
+      "predicted": [
+        "Tài chính"
+      ],
+      "note": "Value mismatch"
+    },
+    {
+      "id": "doc2_00560",
+      "field": "decisions",
+      "schema": "meeting_minutes",
+      "variant": "v19",
+      "hard_case": "combined_hard",
+      "expected": [
+        "Hoàn thiện schema dữ liệu",
+        "Bàn giao kiểm thử trước thứ 6"
+      ],
+      "predicted": null,
+      "note": "Missed required/present field"
+    },
+    {
+      "id": "doc2_00562",
+      "field": "effective_date",
+      "schema": "contract",
+      "variant": "v19",
+      "hard_case": "repeating_table",
+      "expected": "2025-01-26",
+      "predicted": null,
+      "note": "Missed required/present field"
+    },
+    {
+      "id": "doc2_00562",
+      "field": "contract_value",
+      "schema": "contract",
+      "variant": "v19",
+      "hard_case": "repeating_table",
+      "expected": {
+        "amount": 562000000,
+        "currency": "VND"
+      },
+      "predicted": null,
+      "note": "Missed required/present field"
+    },
+    {
+      "id": "doc2_00562",
+      "field": "signatories",
+      "schema": "contract",
+      "variant": "v19",
+      "hard_case": "repeating_table",
+      "expected": [
+        "Hoàng Minh",
+        "Vũ Lan"
+      ],
+      "predicted": null,
+      "note": "Missed required/present field"
+    },
+    {
+      "id": "doc2_00563",
+      "field": "department",
+      "schema": "meeting_minutes",
+      "variant": "v19",
+      "hard_case": "ambiguous_date",
+      "expected": "Vận hành",
+      "predicted": null,
+      "note": "Missed required/present field"
+    },
+    {
+      "id": "doc2_00563",
+      "field": "attendees",
+      "schema": "meeting_minutes",
+      "variant": "v19",
+      "hard_case": "ambiguous_date",
+      "expected": [
+        "Bùi Hạnh",
+        "Nguyễn An",
+        "Hoàng Minh"
+      ],
+      "predicted": [
+        "Vận hành"
+      ],
+      "note": "Value mismatch"
+    },
+    {
+      "id": "doc2_00563",
+      "field": "decisions",
+      "schema": "meeting_minutes",
+      "variant": "v19",
+      "hard_case": "ambiguous_date",
+      "expected": [
+        "Hoàn thiện schema dữ liệu",
+        "Bàn giao kiểm thử trước thứ 6"
+      ],
+      "predicted": null,
+      "note": "Missed required/present field"
+    },
+    {
+      "id": "doc2_00565",
+      "field": "effective_date",
+      "schema": "contract",
+      "variant": "v19",
+      "hard_case": "combined_hard",
+      "expected": "2026-07-17",
+      "predicted": null,
+      "note": "Missed required/present field"
+    },
+    {
+      "id": "doc2_00565",
+      "field": "contract_value",
+      "schema": "contract",
+      "variant": "v19",
+      "hard_case": "combined_hard",
+      "expected": {
+        "amount": 124000000,
+        "currency": "VND"
+      },
+      "predicted": null,
+      "note": "Missed required/present field"
+    },
+    {
+      "id": "doc2_00565",
+      "field": "signatories",
+      "schema": "contract",
+      "variant": "v19",
+      "hard_case": "combined_hard",
+      "expected": [
+        "Vũ Lan",
+        "Trần Bình",
+        "Lê Chi"
+      ],
+      "predicted": null,
+      "note": "Missed required/present field"
+    },
+    {
+      "id": "doc2_00566",
+      "field": "department",
+      "schema": "meeting_minutes",
+      "variant": "v19",
+      "hard_case": "combined_hard",
+      "expected": "Tài chính",
+      "predicted": null,
+      "note": "Missed required/present field"
+    },
+    {
+      "id": "doc2_00566",
+      "field": "attendees",
+      "schema": "meeting_minutes",
+      "variant": "v19",
+      "hard_case": "combined_hard",
+      "expected": [
+        "Đỗ Quân",
+        "Phạm Dung",
+        "Nguyễn An"
+      ],
+      "predicted": [
+        "Tài chính"
+      ],
+      "note": "Value mismatch"
+    },
+    {
+      "id": "doc2_00566",
+      "field": "decisions",
+      "schema": "meeting_minutes",
+      "variant": "v19",
+      "hard_case": "combined_hard",
+      "expected": [
+        "Hoàn thiện schema dữ liệu",
+        "Bàn giao kiểm thử trước thứ 6"
+      ],
+      "predicted": null,
+      "note": "Missed required/present field"
+    },
+    {
+      "id": "doc2_00568",
+      "field": "effective_date",
+      "schema": "contract",
+      "variant": "v19",
+      "hard_case": "broken_formula",
+      "expected": "2026-01-19",
+      "predicted": null,
+      "note": "Missed required/present field"
+    }
+  ]
+}

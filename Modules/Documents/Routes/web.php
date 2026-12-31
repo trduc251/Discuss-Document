@@ -20,6 +20,7 @@ Route::prefix('modules/documents/ai')->name('modules.documents.ai.')
 Route::prefix('modules/documents')->name('modules.documents.')
     ->middleware(['auth', 'can:access Documents', 'cache.headers:no_store;private'])
     ->controller(Workspace::class)->group(function () {
+        // Core & ERP-Local backwards-compatible routes
         Route::get('/', 'index')->name('index');
         Route::post('/folders', 'folder')->name('folder');
         Route::post('/folders/access', 'folderAccess')->name('folderAccess');
@@ -38,4 +39,24 @@ Route::prefix('modules/documents')->name('modules.documents.')
         Route::post('/metadata/values', 'saveMetadataValues')->name('metadata.values');
         Route::get('/s/{token}', 'showShareLink')->name('shareLink.show');
         Route::get('/versions/{id}', 'download')->name('download');
+
+        // Extended folder lifecycle & ACL routes (DOC-MF-01, DOC-MF-04)
+        Route::post('/folders/{id}/update', 'updateFolder')->whereNumber('id')->name('folder.update');
+        Route::post('/folders/{id}/trash', 'trashFolder')->whereNumber('id')->name('folder.trash');
+        Route::post('/folders/{id}/restore', 'restoreFolder')->whereNumber('id')->name('folder.restore');
+        Route::post('/folders/{id}/access', 'shareFolder')->whereNumber('id')->name('folder.share');
+
+        // Extended document lifecycle routes (DOC-MF-05)
+        Route::post('/update', 'updateDocument')->name('update');
+        Route::post('/restore-trash', 'restoreTrash')->name('restoreTrash');
+        Route::post('/purge', 'purge')->name('purge');
+
+        // Extended share links (Agent 02 routes)
+        Route::post('/share-links/{id}/revoke', 'revokeShareLinkById')->whereNumber('id')->name('shareLink.revoke');
+        Route::get('/share/{token}', 'openShareLink')->name('shareLink.open');
+
+        // Extended metadata & Offline AI workflows (DOC-MF-06, DOC-MF-07)
+        Route::post('/metadata', 'saveMetadata')->name('metadata.save');
+        Route::post('/ai/run', 'runAi')->name('ai.run');
+        Route::post('/ai/suggestions/{id}/decide', 'decideAiSuggestion')->whereNumber('id')->name('ai.decide');
     });

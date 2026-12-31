@@ -1,24 +1,67 @@
-# AI cho Documents
+# AI cho Documents (Offline Self-Trained Models)
 
-[Chạy bản mẫu cục bộ](../../README.md#chạy-thử-ai-cục-bộ) để kiểm tra hai tác vụ Documents bằng từ khóa và mẫu trường tiếng Việt. Kết quả mẫu chỉ dùng để minh họa luồng nghiệp vụ.
+Hệ thống AI nội bộ cho hai tác vụ bắt buộc của phân hệ Documents, chạy **100% offline** bằng Python chuẩn (không phụ thuộc API bên thứ ba, không gọi mạng, có trình quét AST kiểm chứng không chứa import mạng).
 
-> **Trạng thái: `CHƯA ĐẠT / chưa có dữ liệu & model huấn luyện thật` (`G0: chưa chốt`, `G1–G4: chưa đạt`).**
-> Thư mục này mới chứa **bộ chuẩn kỹ thuật G0/G1/G2** để triển khai hai tác vụ theo `AI_REQUIREMENTS_STANDARD.md` (v2.0) và mục 13 của [Modules/Documents/REQUIREMENTS.md](../../Modules/Documents/REQUIREMENTS.md). Chưa có dataset đã duyệt, chưa có mã huấn luyện, chưa có checkpoint hay kết quả đo.
+Xem hợp đồng thiết kế tại [ai_contract.json](../../Modules/Documents/Examples/ai_contract.json).
 
-| Tác vụ | Mã yêu cầu | Mô tả | Hợp đồng mẫu |
-| --- | --- | --- | --- |
-| `DOC-AI-01` | `DOC-FR-06` / `DOC-MF-06` / `DOC-AC-06` | Phân loại tài liệu và đề xuất vị trí trong cây thư mục (Classification + `unknown`) | [ai_contract.json](../../Modules/Documents/Examples/ai_contract.json) |
-| `DOC-AI-02` | `DOC-FR-07` / `DOC-MF-07` / `DOC-AC-07` | Trích metadata có schema theo loại tài liệu (Extraction / ≥ 3 schema) | [ai_contract.json](../../Modules/Documents/Examples/ai_contract.json) |
+## Cấu trúc thư mục
 
-## Bộ chuẩn kỹ thuật G0 / G1 / G2
+- `common/text_utils.py`: Chuẩn hóa tiếng Việt/Anh, tokenizer, layout features, bootstrap 95% CI, calibration ECE, SHA-256 checksum, normalizer ngày/tiền.
+- `doc_ai_01/`: **Phân loại tài liệu & đề xuất vị trí thư mục (`DOC-AI-01`)** — Hierarchical Regularized Softmax Classifier (word/bigram/accent-preserving/leading-line/char 3–4-gram + layout features + L2 normalization + temperature calibration + abstention).
+- `doc_ai_02/`: **Trích metadata có schema (`DOC-AI-02`)** — Schema-Conditioned Averaged Perceptron Line/Span Extractor + per-schema threshold tuning trên tập `val` + typed normalizer (`string`, `date`, `money`, `list`, `absent`).
+- `infer.py`: Entrypoint CLI duy nhất (nhận JSON qua `stdin`, trả JSON qua `stdout`), kiểm tra checksum checkpoint trước khi suy luận.
+- `tests/test_ai_integration.py`: Bộ 64 ca kiểm thử tích hợp (32 ca `DOC-AI-01` + 32 ca `DOC-AI-02`) + offline import guard.
+- `data/` & `checkpoints/`: Dữ liệu sinh deterministically và trọng số mô hình (đã `.gitignore`, tái lập 100% từ mã nguồn).
 
-- [experiment_protocol.md](experiment_protocol.md) — Khóa thiết kế thực nghiệm (`EXP-01..04`), cutoff/as-of, quy mô sàn `DATA-04`, group/SHA-256/unseen-layout split, 2 baseline, 2 ablation, ngưỡng ban đầu, bootstrap CI, ≥ 20 lỗi/task và 30 ca tích hợp `SYS-05` (`G0: chưa chốt`).
-- [dataset_manifest.schema.json](dataset_manifest.schema.json) — JSON Schema draft-07 cho dataset manifest, consent/license, PII attestation, taxonomy/schema codes, split hashes, SHA-256 checksum, phân bố nhãn và loại trừ mẫu (`DATA-01..04`).
-- [labeling_guide.md](labeling_guide.md) — Hướng dẫn gán nhãn cho `DOC-AI-01` và `DOC-AI-02`, các ca khó bắt buộc (file nhiều loại, scan lỗi, đổi tên thư mục, hóa đơn vs đơn mua, không có quyền thư mục đích, ngày mơ hồ, nhiều bên ký, bảng lặp, trường thiếu, mất công thức), double annotation ≥ 20% + agreement và lệnh cấm suy nhãn từ output model.
-- [model_card_template.md](model_card_template.md) — Khung model card (`model_version`, `checkpoint_sha256`, phần đóng băng vs phần tự học, slice metrics, bootstrap CI, hạn chế và rollback — chưa có số liệu thật).
-- [local_network_allowlist.md](local_network_allowlist.md) — Checklist `LOCAL-01..03`: endpoint nội bộ, deny-egress, chặn ảnh ngoài Markdown & XXE DOCX, cấm OCR/API ngoài và bằng chứng kiểm thử offline.
+## Cách chạy lại từ checkout sạch
 
-## Quy ước lưu trữ
+```powershell
+$env:PYTHONUTF8 = '1'
 
-- Giữ dữ liệu tài liệu (`AI/Documents/data/`) và trọng số/checkpoint (`AI/Documents/checkpoints/`, `*.pt`, `*.pth`, `*.onnx`, `*.safetensors`, `*.pkl`, `*.joblib`) **ngoài Git** (đã khai báo trong `.gitignore`).
-- Không đưa PII, file khách hàng hoặc kết quả giả lên repo. Mọi kết quả chỉ được ghi sau khi qua đúng cổng G1/G2 và có lệnh tái lập từ checkout sạch.
+# 1. DOC-AI-01 (2.400 hồ sơ, group split chống leakage 70/15/15)
+python AI/Documents/doc_ai_01/dataset.py
+python AI/Documents/doc_ai_01/train.py
+python AI/Documents/doc_ai_01/evaluate.py
+
+# 2. DOC-AI-02 (600 tài liệu, 20 biến thể layout gồm 5 biến thể chưa thấy)
+python AI/Documents/doc_ai_02/dataset.py
+python AI/Documents/doc_ai_02/train.py
+python AI/Documents/doc_ai_02/evaluate.py
+
+# 3. Bộ kiểm thử tích hợp 64 ca + kiểm tra offline
+python AI/Documents/tests/test_ai_integration.py
+```
+
+## Kết quả đo thực tế (Phase 2 — Seed `20261231`)
+
+### DOC-AI-01 (`doc-ai-01-hier-softmax-v1.0`)
+- Checkpoint SHA-256: `d2aec2f2cd16394eb473775e70f01ecd9d111d76ab6c3208351e4e8f52b29b25`
+- Tập dữ liệu: 2.400 đối tượng (`train 1.677` / `val 357` / `test 366`), 7 lớp (`invoice`, `purchase_order`, `contract`, `meeting_minutes`, `hr_policy`, `technical_spec`, `unknown`), 8 slices (`clean`, `combined_hard`, `confuse_inv_po`, `multi_type`, `ocr_noise`, `renamed_folder`, `unauthorized_target`, `unheaded`), kiểm chứng 0 group leakage.
+
+| Mô hình / Đối chứng | Macro-F1 | Accuracy (95% CI) | Coverage | ECE |
+|---|---:|---:|---:|---:|
+| **Learned Softmax + Calibration** | **1.0000** | **1.0000** `[1.0000, 1.0000]` | 0.9344 | **0.0000** |
+| Baseline: Keyword/Template Rules | 0.8284 | 0.8279 `[0.7787, 0.8661]` | 0.9645 | 0.0983 |
+| Baseline: TF-IDF Centroid | 1.0000 | 1.0000 | — | — |
+| Ablation: Bỏ layout features | 1.0000 | 1.0000 | — | — |
+| Ablation: Bỏ char n-grams & cal | 1.0000 | 1.0000 | — | — |
+
+> **Ghi chú trung thực:** Trên benchmark có thêm `unheaded`, OCR nhiễu nặng (`24–34%`), `multi_type` và `unknown` chứa từ khóa nhiễu, mô hình học vượt trội `keyword_rules` (**+17.2% Macro-F1**, **ECE = 0.0000** so với **0.0983**). TF-IDF centroid hiện đạt ngang `1.0000` do từ vựng tổng hợp còn phân tách được trên toàn bộ tập 2.400 mẫu; cần kiểm chứng lại trên corpus tài liệu thật ở G0/G1.
+
+### DOC-AI-02 (`doc-ai-02-schema-perceptron-v1.0`)
+- Checkpoint SHA-256: `e78a09bb5dafab8b9189fb18e8e3b80a154d15e381fd5ba4f60a348040db2cd0`
+- Tập dữ liệu: 600 tài liệu (`train 345` / `val 75` / `test 180` gồm `120` tài liệu thuộc 5 biến thể layout **chưa thấy** `v16`–`v20`), 3 schema (`invoice`, `contract`, `meeting_minutes`).
+
+| Mô hình / Đối chứng | Field F1 | Unseen Variant F1 | Absent Acc | Doc Exact Match (95% CI) |
+|---|---:|---:|---:|---:|
+| **Learned Schema Perceptron** | **0.9476** | **0.9197** | 0.8592 | **0.8222** `[0.7611, 0.8722]` |
+| Baseline: Regex/Template | 0.1612 | 0.0000 | 1.0000 | 0.0111 `[0.0000, 0.0278]` |
+| Baseline: Frozen Lexical | 0.7561 | 0.6499 | 0.9718 | 0.4056 `[0.3389, 0.4722]` |
+| Ablation: Bỏ schema conditioning | 0.9412 | 0.9188 | 0.9155 | 0.6889 `[0.6111, 0.7500]` |
+| Ablation: Bỏ layout position | 0.9082 | 0.8783 | 0.9577 | 0.5667 `[0.4889, 0.6333]` |
+
+**DOC-AI-02 vượt đồng thời cả 2 baseline và cả 2 ablation** trên `Field F1`, `Unseen Variant F1` và `Doc Exact Match` (+13.3% EM so với bỏ schema, +25.6% EM so với bỏ layout, +41.7% EM so với frozen lexical, +81.1% EM so với regex).
+
+- Báo cáo đầy đủ kèm phân tích 20–30 ca lỗi/biên nằm tại:
+  - `AI/Documents/doc_ai_01/artifacts/evaluation_report.json`
+  - `AI/Documents/doc_ai_02/artifacts/evaluation_report.json`

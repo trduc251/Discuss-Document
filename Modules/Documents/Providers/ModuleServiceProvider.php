@@ -10,6 +10,7 @@ final class ModuleServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        $this->mergeConfigFrom(__DIR__.'/../Config/config.php', 'documents');
         $this->app->singleton(DocumentAccessService::class);
         $this->app->singleton(DocumentAccessContract::class, fn ($app) => $app->make(DocumentAccessService::class));
     }

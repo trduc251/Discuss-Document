@@ -1,0 +1,28 @@
+{
+  "task_code": "DSC-AI-02",
+  "seed": 20261231,
+  "total_threads": 660,
+  "total_instances": 1640,
+  "classes": [
+    "none",
+    "proposed",
+    "agreed",
+    "cancelled",
+    "completed"
+  ],
+  "split_counts": {
+    "train": 461,
+    "val": 99,
+    "test": 100
+  },
+  "test_slices": {
+    "cancel": 8,
+    "combined_hard": 16,
+    "completed": 14,
+    "deadline_update": 10,
+    "negation_question": 13,
+    "no_action": 11,
+    "standard": 28
+  },
+  "source_note": "Controlled grouped Vietnamese/English action extraction benchmark (offline, zero external APIs)."
+}

@@ -1,0 +1,28 @@
+{
+  "task_code": "DSC-AI-01",
+  "seed": 20261231,
+  "total_threads": 660,
+  "classes": [
+    "decision",
+    "disagreement",
+    "revision",
+    "context",
+    "noise"
+  ],
+  "split_counts": {
+    "train": 461,
+    "val": 99,
+    "test": 100
+  },
+  "test_hard_slices": {
+    "combined_hard": 12,
+    "multi_topic": 10,
+    "negation": 7,
+    "no_answer": 9,
+    "retracted": 10,
+    "revision": 5,
+    "sarcasm": 8,
+    "standard": 39
+  },
+  "source_note": "Controlled grouped Vietnamese/English ERP dialogue benchmark (offline, zero external APIs)."
+}

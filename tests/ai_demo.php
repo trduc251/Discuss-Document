@@ -17,6 +17,8 @@ use Modules\Documents\Services\DocumentAnalyzer;
 
 require __DIR__.'/http_fixture.php';
 
+config(['discuss.ai.engine' => 'baseline']);
+
 $d = '/modules/discuss';
 $f = '/modules/documents';
 foreach ([$d, $f] as $page) {

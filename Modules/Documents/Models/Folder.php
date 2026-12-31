@@ -2,6 +2,7 @@
 
 namespace Modules\Documents\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -12,6 +13,10 @@ class Folder extends Model
 {
     protected $table = 'doc_folders';
 
+    /**
+     * Hardened allowlist — privileged columns (owner_id, depth, status,
+     * parent_scope_id, code, row_version, trashed_at) must use forceFill().
+     */
     protected $fillable = [
         'parent_id',
         'name',
@@ -35,7 +40,23 @@ class Folder extends Model
             'status' => FolderStatus::class,
             'depth' => 'integer',
             'row_version' => 'integer',
+            'trashed_at' => 'datetime',
         ];
+    }
+
+    public function scopeActive(Builder $query): Builder
+    {
+        return $query->where('status', FolderStatus::Active->value);
+    }
+
+    public function scopeArchived(Builder $query): Builder
+    {
+        return $query->where('status', FolderStatus::Archived->value);
+    }
+
+    public function scopeTrashed(Builder $query): Builder
+    {
+        return $query->where('status', FolderStatus::Trashed->value);
     }
 
     public function parent(): BelongsTo

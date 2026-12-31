@@ -15,6 +15,7 @@
   </div>
   <nav class="dsc-topnav">
     <a href="/">Ứng dụng</a>
+    @can('access Documents')<a href="/modules/documents">Documents</a>@endcan
     <a href="/modules/discuss/examples">Bài mẫu</a>
     <button type="button" class="quiet" id="dsc-theme-toggle">☾ Tối</button>
     <span>{{ auth()->user()->email }}</span>

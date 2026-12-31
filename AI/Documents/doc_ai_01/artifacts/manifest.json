@@ -1,0 +1,48 @@
+{
+  "task": "DOC-AI-01",
+  "seed": 20261231,
+  "total_records": 2400,
+  "classes": [
+    "invoice",
+    "purchase_order",
+    "contract",
+    "meeting_minutes",
+    "hr_policy",
+    "technical_spec",
+    "unknown"
+  ],
+  "class_distribution": {
+    "invoice": 400,
+    "purchase_order": 400,
+    "contract": 370,
+    "meeting_minutes": 370,
+    "hr_policy": 300,
+    "technical_spec": 300,
+    "unknown": 260
+  },
+  "group_leakage_checked": true,
+  "splits": {
+    "train": {
+      "count": 1677,
+      "sha256": "6b5349af6e515a0d34e890d885c24a8271ccbfa219a2666660dd8025563c31de"
+    },
+    "val": {
+      "count": 357,
+      "sha256": "13cdbde2ba67f5ae2659338aeffe0d4f350b25f2c3388c18f6ab937ca33d61d8"
+    },
+    "test": {
+      "count": 366,
+      "sha256": "93e23a081f98c1394549a3d24fc11f36bdc89e41bc9678ea81ff245dc892891d"
+    }
+  },
+  "hard_cases": [
+    "clean",
+    "combined_hard",
+    "confuse_inv_po",
+    "multi_type",
+    "ocr_noise",
+    "renamed_folder",
+    "unauthorized_target",
+    "unheaded"
+  ]
+}

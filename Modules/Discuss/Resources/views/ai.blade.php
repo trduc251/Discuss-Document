@@ -33,12 +33,12 @@ textarea{width:100%;display:block;margin:16px 0;resize:vertical;min-height:200px
     @else
         <a href="/modules/discuss{{ $id ? '?channel='.$id : '' }}">← Discuss</a>
     @endif
-    <span class="badge">AI thử nghiệm · Chạy cục bộ</span>
+    <span class="badge">{{ config('discuss.ai.engine') === 'model' ? 'AI tự huấn luyện · Offline' : 'AI baseline · Chạy cục bộ' }}</span>
 </nav>
 <header>
     <h1>Tóm tắt và tìm việc cần làm</h1>
     <p>{{ $source['title'] ?? 'Chọn một mẫu hoặc nhập hội thoại của bạn.' }}</p>
-    <small>Chọn tin nổi bật bằng LexRank và nhận diện cam kết bằng quy tắc tiếng Việt. Chưa huấn luyện trên dữ liệu của nhóm.</small>
+    <small>{{ config('discuss.ai.engine') === 'model' ? 'Suy luận offline bằng mô hình Python tự huấn luyện có checkpoint SHA-256, hiệu chỉnh nhiệt độ và cơ chế abstain.' : 'Chọn tin nổi bật bằng LexRank và nhận diện cam kết bằng quy tắc tiếng Việt.' }}</small>
 </header>
 <div class="grid">
 <div>

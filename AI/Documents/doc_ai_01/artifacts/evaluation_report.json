@@ -1,0 +1,639 @@
+{
+  "task": "DOC-AI-01",
+  "model_version": "doc-ai-01-hier-softmax-v1.0",
+  "checkpoint_sha256": "d2aec2f2cd16394eb473775e70f01ecd9d111d76ab6c3208351e4e8f52b29b25",
+  "test_count": 366,
+  "learned_model": {
+    "macro_f1": 1.0,
+    "accuracy": 1.0,
+    "accuracy_ci_95": {
+      "mean": 1.0,
+      "lower": 1.0,
+      "upper": 1.0
+    },
+    "ece": 0.0,
+    "coverage": 0.9344,
+    "per_class": {
+      "invoice": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "support": 54
+      },
+      "purchase_order": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "support": 87
+      },
+      "contract": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "support": 57
+      },
+      "meeting_minutes": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "support": 66
+      },
+      "hr_policy": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "support": 36
+      },
+      "technical_spec": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "support": 42
+      },
+      "unknown": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "support": 24
+      }
+    },
+    "slices": {
+      "clean": {
+        "count": 75,
+        "accuracy": 1.0
+      },
+      "combined_hard": {
+        "count": 42,
+        "accuracy": 1.0
+      },
+      "confuse_inv_po": {
+        "count": 31,
+        "accuracy": 1.0
+      },
+      "multi_type": {
+        "count": 46,
+        "accuracy": 1.0
+      },
+      "ocr_noise": {
+        "count": 96,
+        "accuracy": 1.0
+      },
+      "renamed_folder": {
+        "count": 32,
+        "accuracy": 1.0
+      },
+      "unauthorized_target": {
+        "count": 22,
+        "accuracy": 1.0
+      },
+      "unheaded": {
+        "count": 22,
+        "accuracy": 1.0
+      }
+    }
+  },
+  "baselines": {
+    "keyword_rules": {
+      "macro_f1": 0.8284,
+      "accuracy": 0.8279,
+      "accuracy_ci_95": {
+        "mean": 0.8279,
+        "lower": 0.7787,
+        "upper": 0.8661
+      },
+      "ece": 0.0983,
+      "coverage": 0.9645,
+      "per_class": {
+        "invoice": {
+          "precision": 0.5625,
+          "recall": 1.0,
+          "f1": 0.72,
+          "support": 54
+        },
+        "purchase_order": {
+          "precision": 1.0,
+          "recall": 0.4713,
+          "f1": 0.6406,
+          "support": 87
+        },
+        "contract": {
+          "precision": 0.8636,
+          "recall": 1.0,
+          "f1": 0.9268,
+          "support": 57
+        },
+        "meeting_minutes": {
+          "precision": 0.9683,
+          "recall": 0.9242,
+          "f1": 0.9457,
+          "support": 66
+        },
+        "hr_policy": {
+          "precision": 0.7955,
+          "recall": 0.9722,
+          "f1": 0.875,
+          "support": 36
+        },
+        "technical_spec": {
+          "precision": 0.9767,
+          "recall": 1.0,
+          "f1": 0.9882,
+          "support": 42
+        },
+        "unknown": {
+          "precision": 1.0,
+          "recall": 0.5417,
+          "f1": 0.7027,
+          "support": 24
+        }
+      },
+      "slices": {
+        "clean": {
+          "count": 75,
+          "accuracy": 0.8533
+        },
+        "combined_hard": {
+          "count": 42,
+          "accuracy": 0.5
+        },
+        "confuse_inv_po": {
+          "count": 31,
+          "accuracy": 0.3226
+        },
+        "multi_type": {
+          "count": 46,
+          "accuracy": 0.8478
+        },
+        "ocr_noise": {
+          "count": 96,
+          "accuracy": 0.9688
+        },
+        "renamed_folder": {
+          "count": 32,
+          "accuracy": 1.0
+        },
+        "unauthorized_target": {
+          "count": 22,
+          "accuracy": 1.0
+        },
+        "unheaded": {
+          "count": 22,
+          "accuracy": 1.0
+        }
+      }
+    },
+    "tfidf_centroid": {
+      "macro_f1": 1.0,
+      "accuracy": 1.0,
+      "accuracy_ci_95": {
+        "mean": 1.0,
+        "lower": 1.0,
+        "upper": 1.0
+      },
+      "ece": 0.0915,
+      "coverage": 0.9344,
+      "per_class": {
+        "invoice": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 54
+        },
+        "purchase_order": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 87
+        },
+        "contract": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 57
+        },
+        "meeting_minutes": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 66
+        },
+        "hr_policy": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 36
+        },
+        "technical_spec": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 42
+        },
+        "unknown": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 24
+        }
+      },
+      "slices": {
+        "clean": {
+          "count": 75,
+          "accuracy": 1.0
+        },
+        "combined_hard": {
+          "count": 42,
+          "accuracy": 1.0
+        },
+        "confuse_inv_po": {
+          "count": 31,
+          "accuracy": 1.0
+        },
+        "multi_type": {
+          "count": 46,
+          "accuracy": 1.0
+        },
+        "ocr_noise": {
+          "count": 96,
+          "accuracy": 1.0
+        },
+        "renamed_folder": {
+          "count": 32,
+          "accuracy": 1.0
+        },
+        "unauthorized_target": {
+          "count": 22,
+          "accuracy": 1.0
+        },
+        "unheaded": {
+          "count": 22,
+          "accuracy": 1.0
+        }
+      }
+    }
+  },
+  "ablations": {
+    "no_layout_features": {
+      "macro_f1": 1.0,
+      "accuracy": 1.0,
+      "accuracy_ci_95": {
+        "mean": 1.0,
+        "lower": 1.0,
+        "upper": 1.0
+      },
+      "ece": 0.0,
+      "coverage": 0.9344,
+      "per_class": {
+        "invoice": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 54
+        },
+        "purchase_order": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 87
+        },
+        "contract": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 57
+        },
+        "meeting_minutes": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 66
+        },
+        "hr_policy": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 36
+        },
+        "technical_spec": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 42
+        },
+        "unknown": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 24
+        }
+      },
+      "slices": {
+        "clean": {
+          "count": 75,
+          "accuracy": 1.0
+        },
+        "combined_hard": {
+          "count": 42,
+          "accuracy": 1.0
+        },
+        "confuse_inv_po": {
+          "count": 31,
+          "accuracy": 1.0
+        },
+        "multi_type": {
+          "count": 46,
+          "accuracy": 1.0
+        },
+        "ocr_noise": {
+          "count": 96,
+          "accuracy": 1.0
+        },
+        "renamed_folder": {
+          "count": 32,
+          "accuracy": 1.0
+        },
+        "unauthorized_target": {
+          "count": 22,
+          "accuracy": 1.0
+        },
+        "unheaded": {
+          "count": 22,
+          "accuracy": 1.0
+        }
+      }
+    },
+    "no_char_ngrams_or_calibration": {
+      "macro_f1": 1.0,
+      "accuracy": 1.0,
+      "accuracy_ci_95": {
+        "mean": 1.0,
+        "lower": 1.0,
+        "upper": 1.0
+      },
+      "ece": 0.0015,
+      "coverage": 0.9344,
+      "per_class": {
+        "invoice": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 54
+        },
+        "purchase_order": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 87
+        },
+        "contract": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 57
+        },
+        "meeting_minutes": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 66
+        },
+        "hr_policy": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 36
+        },
+        "technical_spec": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 42
+        },
+        "unknown": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 24
+        }
+      },
+      "slices": {
+        "clean": {
+          "count": 75,
+          "accuracy": 1.0
+        },
+        "combined_hard": {
+          "count": 42,
+          "accuracy": 1.0
+        },
+        "confuse_inv_po": {
+          "count": 31,
+          "accuracy": 1.0
+        },
+        "multi_type": {
+          "count": 46,
+          "accuracy": 1.0
+        },
+        "ocr_noise": {
+          "count": 96,
+          "accuracy": 1.0
+        },
+        "renamed_folder": {
+          "count": 32,
+          "accuracy": 1.0
+        },
+        "unauthorized_target": {
+          "count": 22,
+          "accuracy": 1.0
+        },
+        "unheaded": {
+          "count": 22,
+          "accuracy": 1.0
+        }
+      }
+    }
+  },
+  "beats_strongest_baseline": false,
+  "error_analysis_count": 20,
+  "error_analysis": [
+    {
+      "id": "doc1_02092",
+      "true_label": "technical_spec",
+      "pred_label": "technical_spec",
+      "confidence": 0.9987,
+      "hard_case": "combined_hard",
+      "title": "API Design Document 3092",
+      "note": "Low-confidence borderline correct case (review candidate under slice 'combined_hard')"
+    },
+    {
+      "id": "doc1_00476",
+      "true_label": "purchase_order",
+      "pred_label": "purchase_order",
+      "confidence": 0.9992,
+      "hard_case": "multi_type",
+      "title": "Đơn đặt hàng PO-1476",
+      "note": "Low-confidence borderline correct case (review candidate under slice 'multi_type')"
+    },
+    {
+      "id": "doc1_01514",
+      "true_label": "meeting_minutes",
+      "pred_label": "meeting_minutes",
+      "confidence": 0.9992,
+      "hard_case": "multi_type",
+      "title": "Meeting Minutes Documents #2514",
+      "note": "Low-confidence borderline correct case (review candidate under slice 'multi_type')"
+    },
+    {
+      "id": "doc1_01942",
+      "true_label": "technical_spec",
+      "pred_label": "technical_spec",
+      "confidence": 0.9997,
+      "hard_case": "combined_hard",
+      "title": "Tài liệu thiết kế hệ thống Invoicing",
+      "note": "Low-confidence borderline correct case (review candidate under slice 'combined_hard')"
+    },
+    {
+      "id": "doc1_00036",
+      "true_label": "invoice",
+      "pred_label": "invoice",
+      "confidence": 0.9999,
+      "hard_case": "multi_type",
+      "title": "Invoice VAT INV-1036",
+      "note": "Low-confidence borderline correct case (review candidate under slice 'multi_type')"
+    },
+    {
+      "id": "doc1_00103",
+      "true_label": "invoice",
+      "pred_label": "invoice",
+      "confidence": 0.9999,
+      "hard_case": "multi_type",
+      "title": "Invoice VAT INV-1103",
+      "note": "Low-confidence borderline correct case (review candidate under slice 'multi_type')"
+    },
+    {
+      "id": "doc1_00150",
+      "true_label": "invoice",
+      "pred_label": "invoice",
+      "confidence": 0.9999,
+      "hard_case": "multi_type",
+      "title": "Chứng từ thanh toán Đại Nam 1150",
+      "note": "Low-confidence borderline correct case (review candidate under slice 'multi_type')"
+    },
+    {
+      "id": "doc1_00363",
+      "true_label": "invoice",
+      "pred_label": "invoice",
+      "confidence": 0.9999,
+      "hard_case": "multi_type",
+      "title": "Invoice VAT INV-1363",
+      "note": "Low-confidence borderline correct case (review candidate under slice 'multi_type')"
+    },
+    {
+      "id": "doc1_00640",
+      "true_label": "purchase_order",
+      "pred_label": "purchase_order",
+      "confidence": 0.9999,
+      "hard_case": "combined_hard",
+      "title": "Đơn đặt hàng PO-1640",
+      "note": "Low-confidence borderline correct case (review candidate under slice 'combined_hard')"
+    },
+    {
+      "id": "doc1_00657",
+      "true_label": "purchase_order",
+      "pred_label": "purchase_order",
+      "confidence": 0.9999,
+      "hard_case": "multi_type",
+      "title": "Đơn đặt hàng PO-1657",
+      "note": "Low-confidence borderline correct case (review candidate under slice 'multi_type')"
+    },
+    {
+      "id": "doc1_01098",
+      "true_label": "contract",
+      "pred_label": "contract",
+      "confidence": 0.9999,
+      "hard_case": "combined_hard",
+      "title": "Văn bản cam kết pháp lý 2098",
+      "note": "Low-confidence borderline correct case (review candidate under slice 'combined_hard')"
+    },
+    {
+      "id": "doc1_01148",
+      "true_label": "contract",
+      "pred_label": "contract",
+      "confidence": 0.9999,
+      "hard_case": "multi_type",
+      "title": "Văn bản cam kết pháp lý 2148",
+      "note": "Low-confidence borderline correct case (review candidate under slice 'multi_type')"
+    },
+    {
+      "id": "doc1_01329",
+      "true_label": "meeting_minutes",
+      "pred_label": "meeting_minutes",
+      "confidence": 0.9999,
+      "hard_case": "combined_hard",
+      "title": "Meeting Minutes Inventory #2329",
+      "note": "Low-confidence borderline correct case (review candidate under slice 'combined_hard')"
+    },
+    {
+      "id": "doc1_01333",
+      "true_label": "meeting_minutes",
+      "pred_label": "meeting_minutes",
+      "confidence": 0.9999,
+      "hard_case": "multi_type",
+      "title": "Biên bản họp Nhân sự 14/12/2026",
+      "note": "Low-confidence borderline correct case (review candidate under slice 'multi_type')"
+    },
+    {
+      "id": "doc1_01404",
+      "true_label": "meeting_minutes",
+      "pred_label": "meeting_minutes",
+      "confidence": 0.9999,
+      "hard_case": "multi_type",
+      "title": "Meeting Minutes Auth Gateway #2404",
+      "note": "Low-confidence borderline correct case (review candidate under slice 'multi_type')"
+    },
+    {
+      "id": "doc1_01473",
+      "true_label": "meeting_minutes",
+      "pred_label": "meeting_minutes",
+      "confidence": 0.9999,
+      "hard_case": "multi_type",
+      "title": "Biên bản họp Mua sắm 09/10/2025",
+      "note": "Low-confidence borderline correct case (review candidate under slice 'multi_type')"
+    },
+    {
+      "id": "doc1_01581",
+      "true_label": "hr_policy",
+      "pred_label": "hr_policy",
+      "confidence": 0.9999,
+      "hard_case": "combined_hard",
+      "title": "Hướng dẫn chế độ làm việc 2025",
+      "note": "Low-confidence borderline correct case (review candidate under slice 'combined_hard')"
+    },
+    {
+      "id": "doc1_01711",
+      "true_label": "hr_policy",
+      "pred_label": "hr_policy",
+      "confidence": 0.9999,
+      "hard_case": "multi_type",
+      "title": "Hướng dẫn chế độ làm việc 2026",
+      "note": "Low-confidence borderline correct case (review candidate under slice 'multi_type')"
+    },
+    {
+      "id": "doc1_01781",
+      "true_label": "hr_policy",
+      "pred_label": "hr_policy",
+      "confidence": 0.9999,
+      "hard_case": "multi_type",
+      "title": "Hướng dẫn chế độ làm việc 2025",
+      "note": "Low-confidence borderline correct case (review candidate under slice 'multi_type')"
+    },
+    {
+      "id": "doc1_02196",
+      "true_label": "unknown",
+      "pred_label": "unknown",
+      "confidence": 0.9999,
+      "hard_case": "ocr_noise",
+      "title": "Nháp chưa rõ loại 3196",
+      "note": "Low-confidence borderline correct case (review candidate under slice 'ocr_noise')"
+    }
+  ]
+}

@@ -57,4 +57,11 @@ return [
     'notifications' => [
         'fanout_sync_threshold' => 25,
     ],
+    'ai' => [
+        // baseline (ThreadAnalyzer LexRank rules) | model (offline Python AI/Discuss/infer.py)
+        'engine' => env('DISCUSS_AI_ENGINE', 'baseline'),
+        'python_binary' => env('DISCUSS_AI_PYTHON', 'python'),
+        'script_path' => env('DISCUSS_AI_SCRIPT', base_path('AI/Discuss/infer.py')),
+        'timeout_seconds' => (int) env('DISCUSS_AI_TIMEOUT_SECONDS', 30),
+    ],
 ];

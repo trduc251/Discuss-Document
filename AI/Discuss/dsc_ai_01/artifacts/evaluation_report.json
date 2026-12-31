@@ -1,0 +1,346 @@
+{
+  "task_code": "DSC-AI-01",
+  "model_version": "dsc-ai-01-softmax-salience-v1.0",
+  "test_threads": 100,
+  "beats_strongest_baseline": true,
+  "results": {
+    "learned_model": {
+      "macro_f1": 0.957,
+      "accuracy": 0.9583,
+      "accuracy_ci95": [
+        0.9375,
+        0.975
+      ],
+      "ece": 0.0272,
+      "per_class_f1": {
+        "decision": 0.9202,
+        "disagreement": 0.9706,
+        "revision": 0.962,
+        "context": 0.9677,
+        "noise": 0.9644
+      },
+      "slice_accuracy": {
+        "combined_hard": 0.9529,
+        "multi_topic": 0.9655,
+        "negation": 0.9394,
+        "no_answer": 0.9667,
+        "retracted": 0.9459,
+        "revision": 1.0,
+        "sarcasm": 0.973,
+        "standard": 0.9548
+      },
+      "total_messages": 480,
+      "errors_sample": [
+        {
+          "kind": "error",
+          "thread_id": "DSC1-0015",
+          "slice": "no_answer",
+          "text": "Chốt kế hoạch triển khai ERP xong nhớ khao trà sữa nha mọi người",
+          "gold": "noise",
+          "pred": "decision",
+          "confidence": 0.9213,
+          "reason": "unseen_paraphrase_or_slang"
+        },
+        {
+          "kind": "error",
+          "thread_id": "DSC1-0020",
+          "slice": "combined_hard",
+          "text": "Chốt lịch kiểm thử bảo mật xong nhớ khao trà sữa nha mọi người",
+          "gold": "noise",
+          "pred": "decision",
+          "confidence": 0.921,
+          "reason": "unseen_paraphrase_or_slang"
+        },
+        {
+          "kind": "error",
+          "thread_id": "DSC1-0027",
+          "slice": "standard",
+          "text": "Khoan hẵng dùng bản kế hoạch triển khai ERP vừa gửi, để mình gửi lại.",
+          "gold": "revision",
+          "pred": "disagreement",
+          "confidence": 0.4452,
+          "reason": "unseen_paraphrase_or_slang"
+        },
+        {
+          "kind": "error",
+          "thread_id": "DSC1-0052",
+          "slice": "standard",
+          "text": "Coi như kế hoạch triển khai ERP xong nhé, triển khai luôn thôi.",
+          "gold": "decision",
+          "pred": "noise",
+          "confidence": 0.6944,
+          "reason": "unseen_paraphrase_or_slang"
+        },
+        {
+          "kind": "error",
+          "thread_id": "DSC1-0060",
+          "slice": "combined_hard",
+          "text": "Đính kèm link bản cập nhật API đồng bộ bản mới nhất trong nhóm.",
+          "gold": "context",
+          "pred": "decision",
+          "confidence": 0.7103,
+          "reason": "unseen_paraphrase_or_slang"
+        },
+        {
+          "kind": "error",
+          "thread_id": "DSC1-0091",
+          "slice": "combined_hard",
+          "text": "Chốt lịch kiểm thử bảo mật xong nhớ khao trà sữa nha mọi người",
+          "gold": "noise",
+          "pred": "decision",
+          "confidence": 0.921,
+          "reason": "unseen_paraphrase_or_slang"
+        },
+        {
+          "kind": "error",
+          "thread_id": "DSC1-0135",
+          "slice": "standard",
+          "text": "Đổi kế hoạch kế hoạch triển khai ERP tí nhé mọi người, lùi lại 1 buổi.",
+          "gold": "revision",
+          "pred": "noise",
+          "confidence": 0.7337,
+          "reason": "unseen_paraphrase_or_slang"
+        },
+        {
+          "kind": "error",
+          "thread_id": "DSC1-0153",
+          "slice": "negation",
+          "text": "Để tối nay rảnh mình ngó qua mẫu hóa đơn điện tử cho vui thôi",
+          "gold": "noise",
+          "pred": "context",
+          "confidence": 0.6618,
+          "reason": "unseen_paraphrase_or_slang"
+        },
+        {
+          "kind": "error",
+          "thread_id": "DSC1-0179",
+          "slice": "standard",
+          "text": "Chốt hợp đồng nhà cung cấp xong nhớ khao trà sữa nha mọi người",
+          "gold": "noise",
+          "pred": "decision",
+          "confidence": 0.8816,
+          "reason": "unseen_paraphrase_or_slang"
+        },
+        {
+          "kind": "error",
+          "thread_id": "DSC1-0215",
+          "slice": "retracted",
+          "text": "Nếu làm kế hoạch triển khai ERP kiểu này thì sợ ảnh hưởng tiến độ đấy.",
+          "gold": "disagreement",
+          "pred": "decision",
+          "confidence": 0.4626,
+          "reason": "unseen_paraphrase_or_slang"
+        },
+        {
+          "kind": "error",
+          "thread_id": "DSC1-0234",
+          "slice": "multi_topic",
+          "text": "Nếu làm tài liệu hướng dẫn demo kiểu này thì sợ ảnh hưởng tiến độ đấy.",
+          "gold": "disagreement",
+          "pred": "context",
+          "confidence": 0.5824,
+          "reason": "unseen_paraphrase_or_slang"
+        },
+        {
+          "kind": "error",
+          "thread_id": "DSC1-0267",
+          "slice": "standard",
+          "text": "Đính kèm link bản cập nhật API đồng bộ bản mới nhất trong nhóm.",
+          "gold": "context",
+          "pred": "decision",
+          "confidence": 0.7103,
+          "reason": "unseen_paraphrase_or_slang"
+        },
+        {
+          "kind": "error",
+          "thread_id": "DSC1-0340",
+          "slice": "negation",
+          "text": "Nếu làm bản cập nhật API đồng bộ kiểu này thì sợ ảnh hưởng tiến độ đấy.",
+          "gold": "disagreement",
+          "pred": "context",
+          "confidence": 0.5224,
+          "reason": "unseen_paraphrase_or_slang"
+        },
+        {
+          "kind": "error",
+          "thread_id": "DSC1-0468",
+          "slice": "standard",
+          "text": "Để tối nay rảnh mình ngó qua lịch kiểm thử bảo mật cho vui thôi",
+          "gold": "noise",
+          "pred": "context",
+          "confidence": 0.4256,
+          "reason": "unseen_paraphrase_or_slang"
+        },
+        {
+          "kind": "error",
+          "thread_id": "DSC1-0496",
+          "slice": "multi_topic",
+          "text": "Chốt phân quyền kho tài liệu xong nhớ khao trà sữa nha mọi người",
+          "gold": "noise",
+          "pred": "decision",
+          "confidence": 0.8535,
+          "reason": "unseen_paraphrase_or_slang"
+        },
+        {
+          "kind": "error",
+          "thread_id": "DSC1-0549",
+          "slice": "retracted",
+          "text": "Chốt lịch kiểm thử bảo mật xong nhớ khao trà sữa nha mọi người",
+          "gold": "noise",
+          "pred": "decision",
+          "confidence": 0.921,
+          "reason": "unseen_paraphrase_or_slang"
+        },
+        {
+          "kind": "error",
+          "thread_id": "DSC1-0583",
+          "slice": "standard",
+          "text": "Coi như giao diện mobile xong nhé, triển khai luôn thôi.",
+          "gold": "decision",
+          "pred": "noise",
+          "confidence": 0.8075,
+          "reason": "unseen_paraphrase_or_slang"
+        },
+        {
+          "kind": "error",
+          "thread_id": "DSC1-0595",
+          "slice": "combined_hard",
+          "text": "Coi như báo cáo tài chính quý 4 xong nhé, triển khai luôn thôi.",
+          "gold": "decision",
+          "pred": "noise",
+          "confidence": 0.6577,
+          "reason": "unseen_paraphrase_or_slang"
+        },
+        {
+          "kind": "error",
+          "thread_id": "DSC1-0623",
+          "slice": "sarcasm",
+          "text": "Đính kèm link lịch kiểm thử bảo mật bản mới nhất trong nhóm.",
+          "gold": "context",
+          "pred": "decision",
+          "confidence": 0.8426,
+          "reason": "unseen_paraphrase_or_slang"
+        },
+        {
+          "kind": "error",
+          "thread_id": "DSC1-0657",
+          "slice": "standard",
+          "text": "Đổi kế hoạch bản cập nhật API đồng bộ tí nhé mọi người, lùi lại 1 buổi.",
+          "gold": "revision",
+          "pred": "noise",
+          "confidence": 0.4749,
+          "reason": "unseen_paraphrase_or_slang"
+        }
+      ]
+    },
+    "baseline_lead_last": {
+      "macro_f1": 0.2994,
+      "accuracy": 0.45,
+      "accuracy_ci95": [
+        0.4042,
+        0.4958
+      ],
+      "ece": 0.0313,
+      "per_class_f1": {
+        "decision": 0.1348,
+        "disagreement": 0.0,
+        "revision": 0.0,
+        "context": 0.875,
+        "noise": 0.4871
+      },
+      "slice_accuracy": {
+        "combined_hard": 0.4471,
+        "multi_topic": 0.3276,
+        "negation": 0.4848,
+        "no_answer": 0.4,
+        "retracted": 0.6216,
+        "revision": 0.3913,
+        "sarcasm": 0.6486,
+        "standard": 0.4237
+      },
+      "total_messages": 480
+    },
+    "baseline_lexrank_tfidf": {
+      "macro_f1": 0.4989,
+      "accuracy": 0.5625,
+      "accuracy_ci95": [
+        0.5167,
+        0.5979
+      ],
+      "ece": 0.1383,
+      "per_class_f1": {
+        "decision": 0.7647,
+        "disagreement": 0.7971,
+        "revision": 0.0,
+        "context": 0.561,
+        "noise": 0.3717
+      },
+      "slice_accuracy": {
+        "combined_hard": 0.4824,
+        "multi_topic": 0.7586,
+        "negation": 0.5152,
+        "no_answer": 0.2,
+        "retracted": 0.6757,
+        "revision": 0.4783,
+        "sarcasm": 0.5946,
+        "standard": 0.5876
+      },
+      "total_messages": 480
+    },
+    "ablation_no_discourse_polarity": {
+      "macro_f1": 0.974,
+      "accuracy": 0.975,
+      "accuracy_ci95": [
+        0.9604,
+        0.9875
+      ],
+      "ece": 0.0145,
+      "per_class_f1": {
+        "decision": 0.9367,
+        "disagreement": 0.9706,
+        "revision": 1.0,
+        "context": 0.9763,
+        "noise": 0.9866
+      },
+      "slice_accuracy": {
+        "combined_hard": 0.9765,
+        "multi_topic": 0.9655,
+        "negation": 0.9697,
+        "no_answer": 1.0,
+        "retracted": 0.9459,
+        "revision": 1.0,
+        "sarcasm": 0.9459,
+        "standard": 0.9831
+      },
+      "total_messages": 480
+    },
+    "ablation_no_reply_graph": {
+      "macro_f1": 0.9575,
+      "accuracy": 0.9583,
+      "accuracy_ci95": [
+        0.9375,
+        0.975
+      ],
+      "ece": 0.0312,
+      "per_class_f1": {
+        "decision": 0.9259,
+        "disagreement": 0.9778,
+        "revision": 0.962,
+        "context": 0.9545,
+        "noise": 0.967
+      },
+      "slice_accuracy": {
+        "combined_hard": 0.9529,
+        "multi_topic": 0.9655,
+        "negation": 0.9394,
+        "no_answer": 0.9667,
+        "retracted": 0.9459,
+        "revision": 1.0,
+        "sarcasm": 0.973,
+        "standard": 0.9548
+      },
+      "total_messages": 480
+    }
+  },
+  "error_analysis_count": 20
+}

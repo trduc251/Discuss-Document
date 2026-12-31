@@ -40,10 +40,33 @@ final class RenderText implements ShouldQueue
             throw new \RuntimeException('Sai checksum hoặc thiếu dữ liệu.');
         }
 
-        $isDocx = $this->isDocxVersion($version);
-        $parserVersion = $isDocx ? 'docx-php-v1' : 'text-utf8-v1';
+        $ext = strtolower((string) pathinfo((string) $version->original_filename, PATHINFO_EXTENSION));
+        $mime = strtolower((string) $version->mime_type);
+        $isDocx = $ext === 'docx'
+            || $mime === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+        $isPdf = $ext === 'pdf' || $mime === 'application/pdf';
+        $warnings = [];
 
-        if ($isDocx) {
+        if ($isPdf) {
+            $parserVersion = 'pdf-probe-v1';
+            $extracted = $this->probePdfText($raw);
+            if ($extracted === null || mb_strlen(trim($extracted)) < 30) {
+                $warnings[] = 'needs_ocr';
+                DocumentVersion::whereKey($this->versionId)
+                    ->where('render_status', '!=', VersionRenderStatus::Ready->value)
+                    ->update([
+                        'render_status' => VersionRenderStatus::Warning->value,
+                        'parser_version' => $parserVersion,
+                        'markdown_path' => null,
+                        'warning_flags_json' => $warnings,
+                        'render_error' => 'Chưa có bộ đọc PDF/OCR cục bộ; chỉ lưu bản gốc.',
+                    ]);
+
+                return;
+            }
+            $text = $extracted;
+        } elseif ($isDocx) {
+            $parserVersion = 'docx-php-v1';
             $tmp = tempnam(sys_get_temp_dir(), 'dd_docx_');
             if ($tmp === false) {
                 throw new \RuntimeException('Không tạo được tệp tạm để đọc DOCX.');
@@ -58,6 +81,7 @@ final class RenderText implements ShouldQueue
                         'render_status' => VersionRenderStatus::Failed->value,
                         'parser_version' => $parserVersion,
                         'markdown_path' => null,
+                        'warning_flags_json' => ['docx_parse_warning'],
                         'render_error' => $e->getMessage(),
                     ]);
 
@@ -68,6 +92,7 @@ final class RenderText implements ShouldQueue
                 }
             }
         } else {
+            $parserVersion = 'text-utf8-v2';
             $text = $raw;
         }
 
@@ -76,6 +101,8 @@ final class RenderText implements ShouldQueue
                 ->where('render_status', '!=', VersionRenderStatus::Ready->value)
                 ->update([
                     'render_status' => VersionRenderStatus::Failed->value,
+                    'parser_version' => $parserVersion,
+                    'warning_flags_json' => ['invalid_utf8'],
                     'render_error' => 'Cần văn bản UTF-8.',
                 ]);
 
@@ -83,41 +110,46 @@ final class RenderText implements ShouldQueue
         }
 
         $normalized = str_replace(["\r\n", "\r"], "\n", $text);
-        $warning = $this->detectWarning($normalized);
-        if ($warning !== null) {
+        $blockingWarning = $this->detectBlockingWarning($normalized);
+        if ($blockingWarning !== null) {
+            $warnings[] = $blockingWarning['flag'];
             DocumentVersion::whereKey($this->versionId)
                 ->where('render_status', '!=', VersionRenderStatus::Ready->value)
                 ->update([
                     'render_status' => VersionRenderStatus::Warning->value,
                     'parser_version' => $parserVersion,
                     'markdown_path' => null,
-                    'render_error' => $warning,
+                    'warning_flags_json' => array_values(array_unique($warnings)),
+                    'render_error' => $blockingWarning['message'],
                 ]);
 
             return;
         }
 
+        if (preg_match('/<\s*(script|iframe|object|embed|style|svg)\b|on[a-z]+\s*=|javascript\s*:|data\s*:\s*text\/html/i', $normalized) === 1) {
+            $warnings[] = 'sanitized_html';
+        }
+        if (mb_strlen(trim($normalized)) < 20) {
+            $warnings[] = 'short_text';
+        }
+
+        $lineCount = count(explode("\n", $normalized));
         $path = 'documents/preview/'.$version->sha256.'.md';
         if (! $disk->put($path, $normalized)) {
             throw new \RuntimeException('Không lưu được bản xem.');
         }
 
+        // Never modify doc_documents.current_version_id so slow older parses cannot overwrite newer versions.
         DocumentVersion::whereKey($this->versionId)
             ->where('render_status', '!=', VersionRenderStatus::Ready->value)
             ->update([
                 'render_status' => VersionRenderStatus::Ready->value,
                 'parser_version' => $parserVersion,
                 'markdown_path' => $path,
+                'line_count' => $lineCount,
+                'warning_flags_json' => $warnings === [] ? null : array_values(array_unique($warnings)),
                 'render_error' => null,
             ]);
-    }
-
-    private function isDocxVersion(DocumentVersion $version): bool
-    {
-        $ext = strtolower((string) pathinfo((string) $version->original_filename, PATHINFO_EXTENSION));
-
-        return $ext === 'docx'
-            || strtolower((string) $version->mime_type) === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
     }
 
     public function failed(?\Throwable $e): void
@@ -130,20 +162,40 @@ final class RenderText implements ShouldQueue
             ]);
     }
 
-    private function detectWarning(string $text): ?string
+    /**
+     * @return array{flag: string, message: string}|null
+     */
+    private function detectBlockingWarning(string $text): ?array
     {
         if (preg_match('/[\p{L}\p{N}\p{P}\p{S}]/u', $text) !== 1) {
-            return 'Không tìm thấy ký tự in được ngoài khoảng trắng, cần đối chiếu/OCR bản gốc.';
+            return ['flag' => 'empty_text', 'message' => 'Không tìm thấy ký tự in được ngoài khoảng trắng, cần đối chiếu/OCR bản gốc.'];
         }
 
         if (str_contains($text, "\u{FFFD}")) {
-            return 'Nội dung chứa ký tự thay thế (U+FFFD), cần đối chiếu/OCR bản gốc.';
+            return ['flag' => 'encoding_symbols', 'message' => 'Nội dung chứa ký tự thay thế (U+FFFD), cần đối chiếu/OCR bản gốc.'];
         }
 
         if (preg_match('/[\x01-\x08\x0B\x0C\x0E-\x1F\x7F]/', $text) === 1) {
-            return 'Nội dung chứa ký tự điều khiển bất thường, cần đối chiếu/OCR bản gốc.';
+            return ['flag' => 'control_chars', 'message' => 'Nội dung chứa ký tự điều khiển bất thường, cần đối chiếu/OCR bản gốc.'];
         }
 
         return null;
+    }
+
+    private function probePdfText(string $raw): ?string
+    {
+        if (! preg_match_all('/\(([^()]{4,200})\)\s*Tj/s', $raw, $matches)) {
+            return null;
+        }
+        $chunks = [];
+        foreach ($matches[1] as $m) {
+            $cleaned = trim(preg_replace('/\\\\[nrt]/', ' ', $m) ?? $m);
+            if ($cleaned !== '' && mb_check_encoding($cleaned, 'UTF-8')) {
+                $chunks[] = $cleaned;
+            }
+        }
+        $text = implode("\n", $chunks);
+
+        return mb_strlen($text) >= 30 ? $text : null;
     }
 }

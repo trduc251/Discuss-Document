@@ -2,6 +2,8 @@
 
 require __DIR__.'/discuss_fixture.php';
 
+config(['discuss.ai.engine' => 'baseline']);
+
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
